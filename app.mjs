@@ -548,12 +548,17 @@ function drawSystem(chinese) {
   const backfills = Object.entries(dbFresh ? data.backfill : {}).map(([key, row]) =>
     [statusEditions[key], statusBadge(row.state), row.start + ' ～ ' + row.end,
       fmt(row.saved) + '／' + fmt(row.total) + '（' + pct(100 * row.saved / row.total) + '）',
+      fmt(row.total - row.saved),
       periodList(row.complete), periodList(row.missing), date(row.last_run_at)]);
-  table('system-history', ['対象', '状態', '対象期間', '進捗', '取得済み期間', '未完了期間', '最終実行（JST）'],
+  table('system-history', ['対象', '状態', '対象期間（終了日を除く）', '進捗', '未取得数', '取得済み期間', '未完了期間', '最終実行（JST）'],
     backfills.length ? backfills : [['未確認']]);
   const manual = Object.entries(dbFresh ? data.manual : {}).map(([key, row]) =>
-    [statusEditions[key], fmt(row.urls), row.start ? row.start + ' ～ ' + row.end : '未確認', date(row.last_run_at)]);
-  table('system-manual', ['対象', '保存URL数', 'CSV掲載日の範囲', '最終インポート（JST）'],
+    [statusEditions[key], statusBadge(row.state ?? 'unknown'),
+      row.start ? row.start + ' ～ ' + row.end : '未確認', fmt(row.urls), fmt(row.attempted),
+      row.attempted == null ? '未確認' : fmt(row.urls - row.attempted), fmt(row.succeeded),
+      row.attempted ? pct(100 * row.succeeded / row.attempted) : '未確認', date(row.last_run_at)]);
+  table('system-manual', ['対象', '状態', 'CSV掲載日の範囲', '保存URL数', '本文処理済み', '本文未試行',
+    '本文取得成功', '成功率（処理済み）', '最終処理（JST）'],
     manual.length ? manual : [['未確認']]);
 }
 

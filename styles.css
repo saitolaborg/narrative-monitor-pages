@@ -189,7 +189,7 @@ td, th { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; w
 .system-warning { color:#6d4900; background:#fff0cf; }
 .system-error { color:#8e2222; background:#fbe7e7; }
 .system-unknown { color:#394754; background:#edf0f3; }
-#system-history td:nth-child(5), #system-history td:nth-child(6) { min-width:12rem; white-space:normal; }
+#system-history td:nth-child(6), #system-history td:nth-child(7) { min-width:12rem; white-space:normal; }
 @media (max-width:760px) {
   .system-charts { grid-template-columns:minmax(0,1fr); }
 }
