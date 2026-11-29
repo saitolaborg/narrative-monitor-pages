@@ -537,6 +537,13 @@ function drawSystem(chinese) {
     ' ／ 失敗 ' + x.failed + '。直近7日間の欠測率 ' + pct(100 * missing / 126) : '取得品質は未確認';
   table('system-x', ['日付（JST）', '取得済み（0件含む）', '欠測', '明示的0件'],
     x ? x.daily.map(row => [row.day, row.saved + '／18', row.missing, row.zero]) : [['未確認']]);
+  const seriesNames = new Map((chinese.japanese_x?.terms || []).map(row => [row.id, row.keyword]));
+  const cellLabels = {saved:'取得済み', zero:'0件', missing:'欠測'};
+  const seriesRows = [0, ...Array.from({length:17}, (_, i) => i + 5)].map((id, column) =>
+    [seriesNames.get(id) ?? (id === 0 ? 'OR全体' : '系列 ' + column),
+      ...(x?.daily || []).map(row => cellLabels[row.cells?.[column]] ?? '未確認')]);
+  table('system-x-series', ['系列', ...(x?.daily || []).map(row => row.day)],
+    x ? seriesRows : [['未確認']]);
   const periodList = periods => periods.length ? periods.map(([a, b]) => a + ' ～ ' + b).join('、') : '—';
   const backfills = Object.entries(dbFresh ? data.backfill : {}).map(([key, row]) =>
     [statusEditions[key], statusBadge(row.state), row.start + ' ～ ' + row.end,
