@@ -194,7 +194,7 @@ td, th { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; w
   .system-charts { grid-template-columns:minmax(0,1fr); }
 }
 @media (max-width:540px) {
-  #status-tab { margin-inline-start:0; }
+  #status-tab { grid-column:2; margin-inline-start:0; }
   .monitor-tabs:not([hidden]) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
   .monitor-tabs button { min-width:0; white-space:normal; overflow-wrap:anywhere; }
   .system-resources { grid-template-columns:minmax(0,1fr); }

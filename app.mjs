@@ -560,6 +560,8 @@ function drawSystem(chinese) {
 export async function start(){try{const response=await fetch(new URL('./data.json',import.meta.url),{cache:'no-cache'});if(!response.ok)throw Error('公開データの読込に失敗しました。');dataset=await response.json();dataset.themes ||= [...new Set(dataset.terms.map(t=>t.topic))].map(id=>({id,label:id}));if(dataset.metadata.schema_version!==1)throw Error('未対応のデータ形式です。');
 const chinese = dataset;
 const drawX = chinese.japanese_x ? setupJapaneseX(chinese) : null;
+$('china-tab').disabled = false;
+$('english-tab').disabled = false;
 $('x-tab').disabled = !drawX;
 
 function setMediaOptions() {
@@ -627,7 +629,27 @@ for (const tab of ['china','english','x','status']) $(tab+'-tab').addEventListen
 window.addEventListener('popstate',()=>showTab(urlEdition(),true));
 $('monitor-tabs').hidden = false;
 showTab(urlEdition(), true);
-}catch(e){$('loading').textContent='データを表示できません。';$('error').hidden=false;$('error').textContent=e.message;}}
+} catch(e) {
+  clearInterval(statusTimer);
+  $('loading').textContent = 'データを表示できません。';
+  $('error').hidden = false;
+  $('error').textContent = e.message;
+  $('monitor-tabs').hidden = false;
+  for (const tab of ['china', 'english', 'x']) $(tab+'-tab').disabled = true;
+  $('system-overview').replaceChildren(statusBadge('unknown'));
+  $('system-details').hidden = true;
+  $('system-updated').textContent = '';
+  const statusTab = $('status-tab');
+  statusTab.addEventListener('click', () => {
+    $('china-panel').hidden = true;
+    $('english-unavailable').hidden = true;
+    $('x-panel').hidden = true;
+    $('status-panel').hidden = false;
+    for (const tab of ['china', 'english', 'x', 'status']) {
+      $(tab+'-tab').setAttribute('aria-pressed', String(tab === 'status'));
+    }
+  }, {once:true});
+}}
 window.addEventListener('beforeprint', () => {
   if (articles) renderArticles(true);
   printGroups = [...$('theme-groups').querySelectorAll('details:not([open])')];
