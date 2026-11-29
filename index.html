@@ -229,12 +229,14 @@
 <section class="panel"><h2>監視対象媒体と収集状況</h2><p id="latest"></p><div class="scroll" id="sites"></div></section>
 <details class="limits"><summary>媒体別・月別の保存状況</summary><p class="note">媒体全体の月別集計。遡及候補の月にはURLの日付を含むため、記載公開月とは異なる場合があります。候補数は登録できた範囲で、網羅率は未確認です。</p><div class="scroll" id="monthly-coverage"></div></details>
 <details class="limits"><summary>観測の範囲と限界</summary><p class="note" id="scope"></p><ul id="limits"></ul><p>正式辞書 <code id="version"></code></p><p id="dictionary"></p></details></div></div>
-<footer class="panel" aria-labelledby="analytics-heading">
-  <h2 id="analytics-heading">アクセス解析</h2>
-  <p>許可すると、Google Analytics 4がCookieを使用し、ページの閲覧とタブの切り替えを計測します。この設定はここでいつでも変更できます。</p>
-  <p><a href="https://policies.google.com/technologies/partner-sites?hl=ja" rel="noreferrer">Googleによるデータ利用について</a></p>
-  <button type="button" id="analytics-allow" aria-pressed="false">許可する</button>
-  <button type="button" id="analytics-decline" aria-pressed="true">許可しない</button>
-  <p class="note" id="analytics-choice" role="status">アクセス解析は無効です。</p>
+<footer class="site-footer">
+  <p>当サイトでは、利用状況の把握とサービス改善のため、Google Analyticsを使用しています。ご利用にあたっては、<a href="https://policies.google.com/privacy" rel="noreferrer">Googleのプライバシーポリシー</a>をご確認ください。</p>
+  <details>
+    <summary>アクセス解析の設定</summary>
+    <p>許可すると、Google AnalyticsがCookieを使用し、ページの閲覧とタブの切り替えを計測します。</p>
+    <button type="button" id="analytics-allow" aria-pressed="false">許可する</button>
+    <button type="button" id="analytics-decline" aria-pressed="true">許可しない</button>
+    <p id="analytics-choice" role="status">アクセス解析は無効です。</p>
+  </details>
 </footer>
 </main></body></html>

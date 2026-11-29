@@ -20,6 +20,11 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .updated, .note, .section-heading > span { color: var(--muted); font-size: 12px; }
 .updated strong { color: var(--ink); }
 .panel { background: white; border: 1px solid var(--line); border-radius: 8px; padding: 16px 20px; margin-bottom: 16px; min-width: 0; }
+.site-footer { margin-block-start: 16px; padding-block-start: 8px; color: #595959; font-size: 12px; }
+.site-footer p { margin: 0 0 4px; }
+.site-footer a { color: inherit; }
+.site-footer summary { cursor: pointer; }
+.site-footer button { margin: 4px 2px 4px 0; }
 .preset-row { display: flex; gap: 6px; flex-wrap: wrap; }
 button { background: white; border: 1px solid var(--line); padding: 6px 12px; border-radius: 5px; color: var(--ink); cursor: pointer; }
 button[aria-pressed=true], .apply { background: var(--accent); color: white; border-color: var(--accent); }
