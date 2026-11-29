@@ -446,6 +446,110 @@ $('print-url').textContent = new URL(editionURL({...state, preset:'custom'}), lo
 }
 $('media-scale').addEventListener('change', () => { if (chartRows) chart(chartRows); });
 function apply(input){try{state=resolveState(input,dataset);render();}catch(e){$('error').hidden=false;$('error').textContent=e.message;}}
+const statusLabels = {normal:'正常', warning:'注意', error:'異常', unknown:'状態未確認'};
+const statusEditions = {china:'簡体字', english:'英語', x:'日本語X'};
+const statusMaxAge = 4 * 60 * 60 * 1000;
+let statusTimer;
+
+export function statusIsFresh(timestamp, now=Date.now()) {
+  const age = now - Date.parse(timestamp);
+  return age >= -300000 && age <= statusMaxAge;
+}
+
+function statusBadge(state) {
+  const key = Object.hasOwn(statusLabels, state) ? state : 'unknown';
+  return el('span', statusLabels[key], 'system-badge system-' + key);
+}
+
+function statusGraph(label, rows, key, fixedMax) {
+  const card = el('figure', undefined, 'system-graph');
+  card.append(el('figcaption', label));
+  if (!rows.length) {
+    card.append(el('p', '未確認', 'note'));
+    return card;
+  }
+  const max = fixedMax || Math.max(1, ...rows.map(row => row[key]));
+  const columns = el('div', undefined, 'system-bars');
+  for (const row of rows) {
+    const column = el('div', undefined, 'system-bar');
+    const bar = el('meter');
+    bar.setAttribute('min', '0');
+    bar.setAttribute('max', max);
+    bar.setAttribute('value', row[key]);
+    bar.setAttribute('aria-label', row.day + ' ' + row[key]);
+    column.append(el('span', fmt(row[key])), bar, el('small', row.day.slice(5).replace('-', '/')));
+    columns.append(column);
+  }
+  card.append(columns);
+  return card;
+}
+
+function drawSystem(chinese) {
+  const data = chinese.system_status;
+  const now = Date.now();
+  const fresh = statusIsFresh(data?.generated_at, now) && statusIsFresh(data?.observed_at, now);
+  $('system-overview').replaceChildren(statusBadge(fresh ? data.state : 'unknown'));
+  $('system-details').hidden = !fresh;
+  $('system-updated').textContent = 'ダッシュボードデータ更新（JST） ' + date(chinese.metadata.generated_at_jst) +
+    (data ? ' ／ 状態観測 ' + date(data.observed_at) + ' ／ 状態生成 ' + date(data.generated_at) : '');
+  if (!fresh) return;
+  const dbFresh = statusIsFresh(data.database_at, now);
+  const jobs = {china:'簡体字 News', english:'英語 News', x:'日本語X 日次', web:'Web遡及収集',
+    history:'日本語X 長期取得', publish:'集計・GitHub Pages転送'};
+  const elapsed = value => {
+    if (!value) return '未確認';
+    const hours = Math.floor(Math.max(0, now - Date.parse(value)) / 3600000);
+    return hours >= 24 ? Math.floor(hours / 24) + '日 ' + (hours % 24) + '時間' : hours + '時間';
+  };
+  $('system-resources').replaceChildren(...Object.entries({cpu:'CPU', memory:'メモリ', disk:'ディスク'})
+    .map(([key, label]) => el('div', label + '  ' + pct(data.resources[key]), 'system-resource')));
+  const jobRows = [
+    ['Web Scheduler', statusBadge(data.scheduler), '—', date(data.scheduler_run_at), data.scheduler_success_at
+      ? date(data.scheduler_success_at) + '（' + elapsed(data.scheduler_success_at) + '前）' : '未確認'],
+    ['PostgreSQL', statusBadge(data.postgres), '—', '—', '—'],
+    ...Object.entries(jobs).map(([key, label]) => {
+      const job = data.jobs[key];
+      const confirmed = dbFresh || ['publish', 'history', 'web'].includes(key);
+      return [label, statusBadge(confirmed ? job.state : 'unknown'),
+        job.running === null ? '未確認' : job.running ? '実行中' : '待機中',
+        date(job.last_run_at), job.last_success_at ? date(job.last_success_at) + '（' + elapsed(job.last_success_at) + '前）' : '未確認'];
+    }),
+  ];
+  table('system-jobs', ['機能', '状態', '実行状況', '最終実行', '最終正常実行（JST）'], jobRows);
+  const activity = dbFresh ? data.activity : {};
+  const x = dbFresh ? data.x : null;
+  $('system-charts').replaceChildren(...['china', 'english', 'x'].map(key =>
+    statusGraph(statusEditions[key], key === 'x' ? x?.daily || [] : activity[key]?.daily || [],
+      key === 'x' ? 'saved' : 'urls', key === 'x' ? 18 : null)));
+  const metrics = Object.entries(activity).flatMap(([key, edition]) =>
+    Object.entries({'24':'24時間', '168':'7日間', '720':'30日間'}).map(([hours, period]) => {
+      const row = edition.periods[hours];
+      return [statusEditions[key], period, ...['urls','new','http_ok','http_failed','extracted','extraction_failed','matched']
+        .map(field => fmt(row[field])), pct(row.extraction_rate)];
+    }));
+  table('system-media', ['版', '期間', 'URL発見', '新規記事', '取得成功', '取得失敗',
+    '抽出成功', '抽出失敗', '一致記事', '抽出成功率'], metrics.length ? metrics : [['未確認']]);
+  $('system-coverage').textContent = Object.entries(activity).map(([key, row]) =>
+    statusEditions[key] + 'の直近7 UTC日（M API） ' + row.complete + '日完了・' + row.partial + '日部分・' +
+      row.missing + '日未確認（未完了 ' + pct(100 * (row.partial + row.missing) / 7) + '）').join(' ／ ') || '記事検索範囲は未確認';
+  const missing = x?.daily.reduce((total, row) => total + row.missing, 0);
+  $('system-x-recent').textContent = x ? '直近24時間のAPI結果  成功 ' + x.success + ' ／ 部分 ' + x.partial +
+    ' ／ 失敗 ' + x.failed + '。直近7日間の欠測率 ' + pct(100 * missing / 126) : '取得品質は未確認';
+  table('system-x', ['日付（JST）', '取得済み（0件含む）', '欠測', '明示的0件'],
+    x ? x.daily.map(row => [row.day, row.saved + '／18', row.missing, row.zero]) : [['未確認']]);
+  const periodList = periods => periods.length ? periods.map(([a, b]) => a + ' ～ ' + b).join('、') : '—';
+  const backfills = Object.entries(dbFresh ? data.backfill : {}).map(([key, row]) =>
+    [statusEditions[key], statusBadge(row.state), row.start + ' ～ ' + row.end,
+      fmt(row.saved) + '／' + fmt(row.total) + '（' + pct(100 * row.saved / row.total) + '）',
+      periodList(row.complete), periodList(row.missing), date(row.last_run_at)]);
+  table('system-history', ['対象', '状態', '対象期間', '進捗', '取得済み期間', '未完了期間', '最終実行（JST）'],
+    backfills.length ? backfills : [['未確認']]);
+  const manual = Object.entries(dbFresh ? data.manual : {}).map(([key, row]) =>
+    [statusEditions[key], fmt(row.urls), row.start ? row.start + ' ～ ' + row.end : '未確認', date(row.last_run_at)]);
+  table('system-manual', ['対象', '保存URL数', 'CSV掲載日の範囲', '最終インポート（JST）'],
+    manual.length ? manual : [['未確認']]);
+}
+
 export async function start(){try{const response=await fetch(new URL('./data.json',import.meta.url),{cache:'no-cache'});if(!response.ok)throw Error('公開データの読込に失敗しました。');dataset=await response.json();dataset.themes ||= [...new Set(dataset.terms.map(t=>t.topic))].map(id=>({id,label:id}));if(dataset.metadata.schema_version!==1)throw Error('未対応のデータ形式です。');
 const chinese = dataset;
 const drawX = chinese.japanese_x ? setupJapaneseX(chinese) : null;
@@ -463,10 +567,17 @@ function showTab(key, useURL = false) {
   const englishMissing = key === 'english' && !chinese.english_media;
   if (key !== edition) articles = null;
   $('english-unavailable').hidden = !englishMissing;
-  $('china-panel').hidden = englishMissing || key === 'x';
+  $('china-panel').hidden = englishMissing || key === 'x' || key === 'status';
+  $('status-panel').hidden = key !== 'status';
   $('x-panel').hidden = key !== 'x';
-  for (const tab of ['china','english','x']) {
+  for (const tab of ['china','english','x','status']) {
     $(tab+'-tab').setAttribute('aria-pressed', String(tab === key));
+  }
+  if (statusTimer) clearInterval(statusTimer);
+  if (key === 'status') {
+    drawSystem(chinese);
+    if (window.setInterval) statusTimer = window.setInterval(() => drawSystem(chinese), 60000);
+    return;
   }
   if (key === 'x') { drawX(); return; }
   edition = key;
@@ -503,7 +614,7 @@ $('next').addEventListener('click', () => { articlePage++; renderArticles(); });
 $('clear-theme').addEventListener('click',()=>apply({...state,term:'all',topic:'all'}));
 $('fixed-link').addEventListener('click',()=>apply({...state,preset:'custom'}));
 const urlEdition = () => new URLSearchParams(location.search).get('edition') === 'english' ? 'english' : 'china';
-for (const tab of ['china','english','x']) $(tab+'-tab').addEventListener('click', () => {
+for (const tab of ['china','english','x','status']) $(tab+'-tab').addEventListener('click', () => {
   if ($(tab+'-tab').getAttribute('aria-pressed') !== 'true') showTab(tab);
 });
 window.addEventListener('popstate',()=>showTab(urlEdition(),true));

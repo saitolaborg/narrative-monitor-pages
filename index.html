@@ -11,7 +11,35 @@
 <button type="button" id="china-tab" aria-pressed="true" aria-controls="china-panel">中国メディア（簡体字）</button>
 <button type="button" id="english-tab" aria-pressed="false" aria-controls="china-panel english-unavailable">中国メディア（英語）</button>
 <button type="button" id="x-tab" aria-pressed="false" aria-controls="x-panel">日本語X動向</button>
+<button type="button" id="status-tab" aria-pressed="false" aria-controls="status-panel">システム稼働状況</button>
 </nav>
+<section id="status-panel" class="panel" aria-labelledby="status-heading" hidden>
+  <h2 id="status-heading">システム稼働状況</h2>
+  <p id="system-overview" role="status">状態未確認</p>
+  <div id="system-details">
+    <h3>リソース使用率</h3>
+    <div id="system-resources" class="system-resources"></div>
+    <h3>収集・公開ジョブ</h3>
+    <div id="system-jobs" class="scroll"></div>
+    <h3>直近7日間の収集活動</h3>
+    <p class="note">完了済みJST日。中国メディアはURL発見数、日本語Xは取得済み系列数。</p>
+    <div id="system-charts" class="system-charts"></div>
+    <h3>記事の発見・本文取得・照合</h3>
+    <p class="note">URLと一致記事は期間内で重複排除。HTTP結果が確認できた取得試行を成功・失敗に計上。抽出成功率は全抽出試行に対する割合です。</p>
+    <div id="system-media" class="scroll"></div>
+    <p id="system-coverage" class="note"></p>
+    <h3>日本語Xの取得品質</h3>
+    <p id="system-x-recent" class="note"></p>
+    <div id="system-x" class="scroll"></div>
+    <h3>バックフィル進捗</h3>
+    <p class="note">M APIの期間は終了日を含みません。記事はUTC日、日本語XはJSTのセルで進捗を集計します。</p>
+    <div id="system-history" class="scroll"></div>
+    <h4>手動CSVインポート</h4>
+    <p class="note">CSVの日付範囲は提供済みデータの範囲です。期間の網羅率は未確認です。</p>
+    <div id="system-manual" class="scroll"></div>
+  </div>
+  <p id="system-updated" class="note"></p>
+</section>
 <section id="x-panel" class="panel" aria-labelledby="x-heading" hidden>
 <div class="section-heading"><h2 id="x-heading">日本語X投稿動向</h2><span>データソース　M API</span></div>
 <p id="x-updated"></p>
