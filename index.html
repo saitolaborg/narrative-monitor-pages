@@ -1,10 +1,131 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="中国語圏メディアにおける対日関連語句の保存済み観測を可視化する研究ダッシュボード。">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-XIbpEKdZUkFOyBka+/+0FBmbjjqNrPb0c+fkA8bSdKI=' https://www.googletagmanager.com; style-src 'self'; img-src 'self' data: https://www.googletagmanager.com https://*.google-analytics.com; connect-src 'self' https://www.googletagmanager.com https://*.google-analytics.com; base-uri 'none'; object-src 'none'">
+<meta name="referrer" content="strict-origin">
 <title>Narrative Monitor | 観測ダッシュボード</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23006b59'/%3E%3Cpath d='M8 24V8l16 16V8' fill='none' stroke='white' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="./styles.css"><script type="module" src="./app.mjs"></script></head>
+<link rel="stylesheet" href="./styles.css">
+<script id="monitor-google-tag">
+(() => {
+  if (window.parent !== window && new URLSearchParams(location.search).has('ga4_frame')) {
+    window.monitorAnalyticsFrame = true;
+    history.replaceState(null, '', location.pathname);
+    return;
+  }
+  const id = 'G-N5GR4GDDDH';
+  const preference = 'narrative-monitor.analytics.v1';
+  const disabled = 'ga-disable-' + id;
+  const page = 'https://saitolaborg.github.io/narrative-monitor-pages/';
+  const tabNames = new Map([
+    ['china', 'chinese'], ['english', 'english'],
+    ['x', 'japanese_x'], ['status', 'system_status'],
+  ]);
+  const advertising = {ad_storage:'denied', ad_user_data:'denied', ad_personalization:'denied'};
+  let allowed = false;
+  let initialized = false;
+  let frame;
+  let frameReady = false;
+  let tagWindow;
+  let currentTab;
+  let trackedTab;
+  const pendingTabs = [];
+  try { allowed = localStorage.getItem(preference) === 'allow'; } catch {}
+  window[disabled] = !allowed;
+
+  function gtag() {
+    tagWindow.dataLayer.push(arguments);
+  }
+
+  function trackTab() {
+    if (!allowed || !currentTab || currentTab === trackedTab) return;
+    trackedTab = currentTab;
+    if (initialized) gtag('event', 'tab_view', {tab_name:currentTab});
+    else pendingTabs.push(currentTab);
+  }
+
+  function enable() {
+    if (!allowed) return;
+    if (!frame) {
+      // Keep enhanced measurement away from the dashboard's history and links.
+      frame = document.createElement('iframe');
+      frame.hidden = true;
+      frame.title = 'アクセス解析';
+      frame.referrerPolicy = 'no-referrer';
+      frame.src = page + '?ga4_frame=1';
+      frame.addEventListener('load', () => {
+        frameReady = true;
+        enable();
+      }, {once:true});
+      document.body.append(frame);
+      return;
+    }
+    if (!frameReady) return;
+    if (!initialized) {
+      tagWindow = frame.contentWindow;
+      tagWindow.dataLayer = [];
+      gtag('consent', 'default', {...advertising, analytics_storage:'denied'});
+      gtag('consent', 'update', {analytics_storage:'granted'});
+      gtag('js', new Date());
+      gtag('config', id, {
+        page_location:page, page_title:'Narrative Monitor', page_referrer:'', ignore_referrer:true,
+        allow_google_signals:false, allow_ad_personalization_signals:false, cookie_prefix:'nm',
+        cookie_domain:'none', cookie_path:'/narrative-monitor-pages/',
+      });
+      const script = frame.contentDocument.createElement('script');
+      script.async = true;
+      script.src = 'https://www.googletagmanager.com/gtag/js?id=' + id;
+      script.referrerPolicy = 'no-referrer';
+      frame.contentDocument.head.append(script);
+      initialized = true;
+      for (const name of pendingTabs.splice(0)) gtag('event', 'tab_view', {tab_name:name});
+    } else {
+      gtag('consent', 'update', {analytics_storage:'granted'});
+    }
+    trackTab();
+  }
+
+  window.monitorAnalytics = key => {
+    currentTab = tabNames.get(key);
+    trackTab();
+  };
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const yes = document.getElementById('analytics-allow');
+    const no = document.getElementById('analytics-decline');
+    const message = document.getElementById('analytics-choice');
+    function displayChoice() {
+      yes.setAttribute('aria-pressed', String(allowed));
+      no.setAttribute('aria-pressed', String(!allowed));
+      message.textContent = allowed ? 'アクセス解析を許可しています。' : 'アクセス解析は無効です。';
+    }
+    function choose(value) {
+      if (allowed === value) return;
+      allowed = value;
+      window[disabled] = !allowed;
+      if (tagWindow) tagWindow[disabled] = !allowed;
+      try { localStorage.setItem(preference, allowed ? 'allow' : 'decline'); } catch {}
+      if (allowed) {
+        trackTab();
+        enable();
+      } else {
+        if (initialized) gtag('consent', 'update', {analytics_storage:'denied'});
+        trackedTab = undefined;
+        pendingTabs.length = 0;
+        for (const name of ['nm_ga', 'nm_ga_N5GR4GDDDH']) {
+          document.cookie = name + '=; Max-Age=0; Path=/narrative-monitor-pages/; Secure; SameSite=Lax';
+        }
+      }
+      displayChoice();
+    }
+    yes.addEventListener('click', () => choose(true));
+    no.addEventListener('click', () => choose(false));
+    displayChoice();
+    if (allowed) enable();
+  }, {once:true});
+})();
+</script>
+<script type="module" src="./app.mjs"></script></head>
 <body><header><h1>Narrative Monitor</h1><div class="updated">データ生成（JST） <strong id="updated">読込中</strong></div></header>
 <main>
 <nav id="monitor-tabs" class="panel monitor-tabs" aria-label="ダッシュボード" hidden>
@@ -107,4 +228,13 @@
 <div id="articles"></div><nav id="article-pages" aria-label="記事ページ" hidden><button id="previous" type="button">前へ</button><button id="next" type="button">次へ</button></nav></section>
 <section class="panel"><h2>監視対象媒体と収集状況</h2><p id="latest"></p><div class="scroll" id="sites"></div></section>
 <details class="limits"><summary>媒体別・月別の保存状況</summary><p class="note">媒体全体の月別集計。遡及候補の月にはURLの日付を含むため、記載公開月とは異なる場合があります。候補数は登録できた範囲で、網羅率は未確認です。</p><div class="scroll" id="monthly-coverage"></div></details>
-<details class="limits"><summary>観測の範囲と限界</summary><p class="note" id="scope"></p><ul id="limits"></ul><p>正式辞書 <code id="version"></code></p><p id="dictionary"></p></details></div></div></main></body></html>
+<details class="limits"><summary>観測の範囲と限界</summary><p class="note" id="scope"></p><ul id="limits"></ul><p>正式辞書 <code id="version"></code></p><p id="dictionary"></p></details></div></div>
+<footer class="panel" aria-labelledby="analytics-heading">
+  <h2 id="analytics-heading">アクセス解析</h2>
+  <p>許可すると、Google Analytics 4がCookieを使用し、ページの閲覧とタブの切り替えを計測します。この設定はここでいつでも変更できます。</p>
+  <p><a href="https://policies.google.com/technologies/partner-sites?hl=ja" rel="noreferrer">Googleによるデータ利用について</a></p>
+  <button type="button" id="analytics-allow" aria-pressed="false">許可する</button>
+  <button type="button" id="analytics-decline" aria-pressed="true">許可しない</button>
+  <p class="note" id="analytics-choice" role="status">アクセス解析は無効です。</p>
+</footer>
+</main></body></html>

@@ -587,6 +587,7 @@ function showTab(key, useURL = false) {
   for (const tab of ['china','english','x','status']) {
     $(tab+'-tab').setAttribute('aria-pressed', String(tab === key));
   }
+  trackTabView(key);
   if (statusTimer) clearInterval(statusTimer);
   if (key === 'status') {
     drawSystem(chinese);
@@ -653,8 +654,12 @@ showTab(urlEdition(), true);
     for (const tab of ['china', 'english', 'x', 'status']) {
       $(tab+'-tab').setAttribute('aria-pressed', String(tab === 'status'));
     }
+    trackTabView('status');
   }, {once:true});
 }}
+function trackTabView(key) {
+  try { window.monitorAnalytics?.(key); } catch {}
+}
 window.addEventListener('beforeprint', () => {
   if (articles) renderArticles(true);
   printGroups = [...$('theme-groups').querySelectorAll('details:not([open])')];
@@ -666,7 +671,7 @@ window.addEventListener('afterprint',()=>{
   printGroups = [];
   if (articles) renderArticles();
 });
-start();
+if (!window.monitorAnalyticsFrame) start();
 
 function setupJapaneseX(data) {
   const x = data.japanese_x;
