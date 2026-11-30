@@ -591,9 +591,23 @@ function drawSystem(chinese) {
         date(job.last_run_at), job.last_success_at ? date(job.last_success_at) + '（' + elapsed(job.last_success_at) + '前）' : '未確認'];
     }),
   ];
+  if (data.ru_x) {
+    const labels={complete:'normal',partial:'warning',api_limit:'warning',priority:'warning',failed:'error'};
+    jobRows.push(['ロシア対日X',statusBadge(ru ? labels[ru.state] || 'unknown' : 'unknown'),
+      ru ? ruStatus[ru.state] : '未確認',date(ru?.at),date(ru?.updated_at)]);
+  }
   table('system-jobs', ['機能', '状態', '実行状況', '最終実行', '最終正常実行（JST）'], jobRows);
   const activity = dbFresh ? data.activity : {};
   const x = dbFresh ? data.x : null;
+  const ru = dbFresh ? data.ru_x : null;
+  const ruStatus = {complete:'正常',partial:'部分取得',api_limit:'API枠待ち',priority:'既存の通常収集待ち',
+    unverified:'検索条件未確認',failed:'取得失敗'};
+  $('system-ru-status').textContent = ru
+    ? (ruStatus[ru.state] || '未確認') + ' ／ 最終実行 ' + date(ru.at) + ' ／ 最終取得 ' + date(ru.updated_at)
+      + ' ／ 長期バックフィル 未設定'
+    : '未確認';
+  table('system-ru-days',['日付（JST）','取得済み','欠測','明示的0件'],
+    ru ? ru.daily.map(row=>[row.day,row.missing===null ? '未確認' : row.saved+'／12',fmt(row.missing),row.missing===null ? '未確認' : row.zero]) : [['未確認']]);
   $('system-charts').replaceChildren(...['china', 'english', 'x'].map(key =>
     statusGraph(statusEditions[key], key === 'x' ? x?.daily || [] : activity[key]?.daily || [],
       key === 'x' ? 'saved' : 'urls', key === 'x' ? 18 : null)));
@@ -641,6 +655,10 @@ function drawSystem(chinese) {
 export async function start(){try{const response=await fetch(new URL('./data.json',import.meta.url),{cache:'no-cache'});if(!response.ok)throw Error('公開データの読込に失敗しました。');dataset=await response.json();dataset.themes ||= [...new Set(dataset.terms.map(t=>t.topic))].map(id=>({id,label:id}));if(dataset.metadata.schema_version!==1)throw Error('未対応のデータ形式です。');
 const chinese = dataset;
 const drawX = chinese.japanese_x ? setupJapaneseX(chinese) : null;
+const drawRu = chinese.ru_x ? setupJapaneseX({...chinese,japanese_x:chinese.ru_x},'ru') : () => {
+  $('ru-updated').textContent = '公開集計は未確認です。';
+  $('ru-panel').querySelectorAll('.controls,details').forEach(node=>node.hidden=true);
+};
 $('china-tab').disabled = false;
 $('english-tab').disabled = false;
 $('x-tab').disabled = !drawX;
@@ -657,10 +675,11 @@ function showTab(key, useURL = false) {
   const englishMissing = key === 'english' && !chinese.english_media;
   if (key !== edition) articles = null;
   $('english-unavailable').hidden = !englishMissing;
-  $('china-panel').hidden = englishMissing || key === 'x' || key === 'status';
+  $('china-panel').hidden = englishMissing || key === 'x' || key === 'ru' || key === 'status';
   $('status-panel').hidden = key !== 'status';
   $('x-panel').hidden = key !== 'x';
-  for (const tab of ['china','english','x','status']) {
+  $('ru-panel').hidden = key !== 'ru';
+  for (const tab of ['china','english','x','ru','status']) {
     $(tab+'-tab').setAttribute('aria-pressed', String(tab === key));
   }
   trackTabView(key);
@@ -671,6 +690,7 @@ function showTab(key, useURL = false) {
     return;
   }
   if (key === 'x') { drawX(); return; }
+  if (key === 'ru') { drawRu(); return; }
   edition = key;
   if (englishMissing) {
     history.replaceState(null,'',editionURL());
@@ -709,7 +729,7 @@ for(const length of [30,90]) $('operation-'+length).addEventListener('click',()=
   operationLength=length;
   drawSystem(chinese);
 });
-for (const tab of ['china','english','x','status']) $(tab+'-tab').addEventListener('click', () => {
+for (const tab of ['china','english','x','ru','status']) $(tab+'-tab').addEventListener('click', () => {
   if ($(tab+'-tab').getAttribute('aria-pressed') !== 'true') showTab(tab);
 });
 window.addEventListener('popstate',()=>showTab(urlEdition(),true));
@@ -721,7 +741,7 @@ showTab(urlEdition(), true);
   $('error').hidden = false;
   $('error').textContent = e.message;
   $('monitor-tabs').hidden = false;
-  for (const tab of ['china', 'english', 'x']) $(tab+'-tab').disabled = true;
+  for (const tab of ['china', 'english', 'x', 'ru']) $(tab+'-tab').disabled = true;
   $('system-overview').replaceChildren(statusBadge('unknown'));
   $('system-details').hidden = true;
   $('system-updated').textContent = '';
@@ -731,7 +751,7 @@ showTab(urlEdition(), true);
     $('english-unavailable').hidden = true;
     $('x-panel').hidden = true;
     $('status-panel').hidden = false;
-    for (const tab of ['china', 'english', 'x', 'status']) {
+    for (const tab of ['china', 'english', 'x', 'ru', 'status']) {
       $(tab+'-tab').setAttribute('aria-pressed', String(tab === 'status'));
     }
     trackTabView('status');
@@ -753,16 +773,18 @@ window.addEventListener('afterprint',()=>{
 });
 if (!window.monitorAnalyticsFrame) start();
 
-function setupJapaneseX(data) {
+function setupJapaneseX(data, prefix='x') {
+  const control = name => $(name.replace(/^x-/,prefix+'-'));
+  const russian = prefix === 'ru';
   const x = data.japanese_x;
   const min = [x.coverage_start, x.daily[0]?.day].filter(Boolean).sort()[0] ?? data.metadata.generated_at_jst.slice(0,10);
   const previous = new Date(data.metadata.generated_at_jst.slice(0,10) + 'T00:00:00Z');
   previous.setUTCDate(previous.getUTCDate() - 1);
   const max = [min, previous.toISOString().slice(0,10), x.daily.at(-1)?.day ?? min].sort().at(-1);
-  const start = $('x-start'), end = $('x-end');
+  const start = control('x-start'), end = control('x-end');
   start.min = end.min = min;
   start.max = end.max = max;
-  const period = $('x-period');
+  const period = control('x-period');
   function selectPeriod() {
     if (period.value === 'custom') return;
     const recent = new Date(max + 'T00:00:00Z');
@@ -774,34 +796,39 @@ function setupJapaneseX(data) {
   period.addEventListener('change', () => { selectPeriod(); render(); });
   for (const input of [start,end]) input.addEventListener('change', () => { period.value = 'custom'; render(); });
   const collected = x.daily.length ? x.daily[0].day + ' 〜 ' + x.daily.at(-1).day : '未取得';
-  $('x-updated').textContent = '集計の最終取得（JST） ' + date(x.updated_at) + ' ／ 対象日 ' + min + ' 〜 ' + max + ' ／ 保存済み ' + collected;
+  control('x-updated').textContent = '集計の最終取得（JST） ' + date(x.updated_at) + ' ／ 対象日 ' + min + ' 〜 ' + max + ' ／ 保存済み ' + collected;
+  if (russian) {
+    const latest = x.daily.filter(row => row.day === max);
+    const or = latest.find(row => row.term_id === 0);
+    control('x-history-progress').textContent = `${max} JST ／ OR全体 ${fmt(or?.post_count)}件 ／ ${latest.length}／12系列取得`;
+  }
   const historyEnd = '2026-11-24';
-  if (x.coverage_start && x.coverage_start <= historyEnd) {
+  if (!russian && x.coverage_start && x.coverage_start <= historyEnd) {
     const targetDays = (Date.parse(historyEnd) - Date.parse(x.coverage_start)) / 86400000 + 1;
     const targetCells = targetDays * x.terms.length;
     const savedCells = x.daily.filter(row => x.coverage_start <= row.day && row.day <= historyEnd).length;
     const missingCells = targetCells - savedCells;
     const status = missingCells ? '長期データを収集中' : '長期データの収集完了';
-    $('x-history-progress').textContent = `${status}（${x.coverage_start} 〜 ${historyEnd} JST） 保存済み ${fmt(savedCells)}／${fmt(targetCells)}セル、欠測 ${fmt(missingCells)}セル。`;
+    control('x-history-progress').textContent = `${status}（${x.coverage_start} 〜 ${historyEnd} JST） 保存済み ${fmt(savedCells)}／${fmt(targetCells)}セル、欠測 ${fmt(missingCells)}セル。`;
   }
-  $('x-limitations').replaceChildren(...x.limitations.map(note => el('li',note)));
+  control('x-limitations').replaceChildren(...x.limitations.map(note => el('li',note)));
   const inputs = x.terms.map(term => {
     const input = el('input');
     input.type = 'checkbox';
-    input.checked = term.id === 0;
+    input.checked = russian ? term.id <= 3 : term.id === 0;
     const label = el('label');
     label.append(input, document.createTextNode(term.keyword));
-    $('x-terms').append(label);
+    control('x-terms').append(label);
     input.addEventListener('change',render);
     return [term.id,input];
   });
   for (const [id, checked] of [['x-select-all',true],['x-select-none',false]]) {
-    $(id).addEventListener('click',() => {
+    control(id).addEventListener('click',() => {
       for (const [,input] of inputs) input.checked = checked;
       render();
     });
   }
-  const inspector = $('x-day'), resultTable = $('x-table-details');
+  const inspector = control('x-day'), resultTable = control('x-table-details');
   let inspectDay = () => {};
   let dismissTooltip = () => {};
   let renderTable = () => {};
@@ -809,28 +836,47 @@ function setupJapaneseX(data) {
   inspector.addEventListener('blur', () => dismissTooltip(false));
   inspector.addEventListener('keydown', event => {if(event.key==='Escape')dismissTooltip();});
   resultTable.addEventListener('toggle', () => { if (resultTable.open) renderTable(); });
-  for (const id of ['x-grain','x-scale','x-comparison']) $(id).addEventListener('change',render);
+  for (const id of ['x-grain','x-scale','x-comparison']) control(id).addEventListener('change',render);
   return render;
 
   function render() {
     const selected = new Set(inputs.filter(([,input]) => input.checked).map(([id]) => id));
-    const mode = $('x-comparison').value;
-    const log = $('x-scale').value === 'log';
+    const mode = control('x-comparison').value;
+    const log = control('x-scale').value === 'log';
     if (!start.value || !end.value || start.value > end.value || !start.validity.valid || !end.validity.valid || !selected.size) {
-      $('x-status').textContent = '有効な期間と監視語を選択してください。';
-      $('x-comparison-note').textContent = '';
-      $('x-inspector').hidden = true;
+      control('x-status').textContent = '有効な期間と監視語を選択してください。';
+      control('x-comparison-note').textContent = '';
+      control('x-inspector').hidden = true;
       renderTable = () => {};
       dismissTooltip = () => {};
-      for (const id of ['x-chart','x-legend','x-table']) $(id).replaceChildren();
+      if (russian) { $('ru-author-summary').textContent=''; $('ru-authors').replaceChildren(); }
+      for (const id of ['x-chart','x-legend','x-table']) control(id).replaceChildren();
       return;
     }
-    const grain = $('x-grain').value;
+    const grain = control('x-grain').value;
     const {dates,periods,series,missingDays} = japaneseXSeries(data,start.value,end.value,selected,mode,grain);
-    $('x-status').textContent = `日別の欠測 ${fmt(missingDays)}セル。選択期間内に欠測日を含む週・月は空白になります。`;
+    control('x-status').textContent = `日別の欠測 ${fmt(missingDays)}セル。選択期間内に欠測日を含む週・月は空白になります。`;
+    if (russian) {
+      const observed = (x.author_periods || []).filter(row=>row.grain===grain);
+      const range = observed.filter(row=>row.start_day>=start.value &&
+        Date.parse(row.end_day)<=Date.parse(end.value)+86400000);
+      const recent = range.at(-1);
+      const latest = recent ? range.filter(row=>row.start_day===recent.start_day &&
+        row.end_day===recent.end_day) : [];
+      const overall = latest.find(row=>row.term_id===0);
+      const previous = overall && observed.find(row=>row.term_id===0 && row.end_day===overall.start_day);
+      const change = previous?.author_handles ? (overall.author_handles/previous.author_handles-1)*100 : null;
+      control('x-author-summary').textContent = overall
+        ? `OR全体のユニーク投稿アカウント（ハンドル基準） ${fmt(overall.author_handles)} ／ 1ハンドルあたり投稿 ${overall.author_handles ? (overall.post_count/overall.author_handles).toFixed(2) : '未確認'}`
+          + (grain==='day' ? '' : ' ／ 前期比 '+pct(change))
+        : 'ユニーク投稿アカウント（ハンドル基準）は選択期間で未取得です。';
+      table('ru-authors',['対象期間（JST・終了日含まず）','系列','ユニーク投稿アカウント（ハンドル基準）'],
+        latest.map(row=>[row.start_day+' ～ '+row.end_day,x.terms.find(term=>term.id===row.term_id).keyword,
+          fmt(row.author_handles)]));
+    }
     const rawNote = 'XはJSTの日本語投稿件数、中国メディアは保存記事の掲載日別の語句出現回数です。掲載日のタイムゾーンは日付の根拠に依存します。時系列の相関や先行だけでは因果関係や影響工作は判断できません。';
     const normNote = '表示期間内の系列ごとの最大値を100とし、全点0の系列は0、欠測日は欠測のまま表示します。';
-    $('x-comparison-note').textContent = [mode !== 'x' ? rawNote : '', mode === 'normalized' ? normNote : '',
+    control('x-comparison-note').textContent = [mode !== 'x' && !russian ? rawNote : '', mode === 'normalized' ? normNote : '',
       log ? '対数軸は log₁₀(1＋値) を使い、0件を基線上に描きます。' : ''].filter(Boolean).join(' ');
     const palette = ['#096958','#a33222','#175590','#734390','#8b5905','#126a82','#88245b','#42651c','#59431e',
       '#784331','#4374b8','#b2447d','#556b31','#087a85','#663f72','#a4501c','#4b5a8f','#506268'];
@@ -879,9 +925,9 @@ function setupJapaneseX(data) {
       legends.push(legend);
     }
     const guide = node('line',{x1:72,x2:72,y1:20,y2:265,class:'x-guide','aria-hidden':'true'},svg);
-    const tooltip = chartTooltip('x-tooltip');
-    $('x-chart').replaceChildren(svg,tooltip);
-    $('x-legend').replaceChildren(...legends);
+    const tooltip = chartTooltip(prefix+'-tooltip');
+    control('x-chart').replaceChildren(svg,tooltip);
+    control('x-legend').replaceChildren(...legends);
     const valueAt = (line,i) => line.values[i] === null ? '欠測' : mode === 'normalized'
       ? `${line.plotted[i].toFixed(1)}（${fmt(line.values[i])}）` : fmt(line.values[i]);
     let active, pinned=false;
@@ -910,7 +956,7 @@ function setupJapaneseX(data) {
       inspector.setAttribute('aria-valuetext', dates[i]);
       guide.setAttribute('x1',xx(i));
       guide.setAttribute('x2',xx(i));
-      $('x-day-counts').replaceChildren(el('strong',dates[i] + '（JST）'),
+      control('x-day-counts').replaceChildren(el('strong',dates[i] + '（JST）'),
         ...series.map(line => el('span',line.label + ' ' + valueAt(line,i))));
       if (!show) return;
       if (active!==i) {
@@ -926,7 +972,7 @@ function setupJapaneseX(data) {
     };
     inspector.max = String(dates.length - 1);
     inspectDay(dates.length - 1);
-    $('x-inspector').hidden = false;
+    control('x-inspector').hidden = false;
     const indexAt = event => {
       const bounds=svg.getBoundingClientRect();
       const chartX=(event.clientX-bounds.left)*800/bounds.width;
@@ -949,7 +995,7 @@ function setupJapaneseX(data) {
     let tableReady = false;
     renderTable = () => {
       if (tableReady) return;
-      table('x-table',[grain === 'day' ? '日付（JST）' : '集計開始日（JST）',...series.map(line => line.label)],dates.map((day,i) =>
+      table(prefix+'-table',[grain === 'day' ? '日付（JST）' : '集計開始日（JST）',...series.map(line => line.label)],dates.map((day,i) =>
         [day,...series.map(line => valueAt(line,i))]));
       tableReady = true;
     };

@@ -132,6 +132,7 @@
 <button type="button" id="china-tab" aria-pressed="true" aria-controls="china-panel">中国メディア（簡体字）</button>
 <button type="button" id="english-tab" aria-pressed="false" aria-controls="china-panel english-unavailable">中国メディア（英語）</button>
 <button type="button" id="x-tab" aria-pressed="false" aria-controls="x-panel">日本語X動向</button>
+<button type="button" id="ru-tab" aria-pressed="false" aria-controls="ru-panel">ロシア対日X</button>
 <button type="button" id="status-tab" aria-pressed="false" aria-controls="status-panel">システム稼働状況</button>
 </nav>
 <section id="status-panel" class="panel" aria-labelledby="status-heading" hidden>
@@ -170,6 +171,7 @@
       <summary>18系列別の取得状況</summary>
       <div id="system-x-series" class="scroll"></div>
     </details>
+    <h3>ロシア対日X</h3><p id="system-ru-status"></p><div id="system-ru-days" class="scroll"></div>
     <h3>バックフィル進捗</h3>
     <p class="note">M APIの期間は終了日を含みません。記事はUTC日、日本語XはJSTのセルで進捗を集計します。</p>
     <div id="system-history" class="scroll"></div>
@@ -205,6 +207,35 @@
 <div class="x-legend" id="x-legend"></div>
 <details id="x-table-details"><summary>期間別データ</summary><div class="scroll" id="x-table"></div></details>
 <ul id="x-limitations" class="note"></ul>
+</section>
+<section id="ru-panel" class="panel" aria-labelledby="ru-heading" hidden>
+<div class="section-heading"><h2 id="ru-heading">ロシア対日X</h2><span>データソース　M API</span></div>
+<p id="ru-updated"></p>
+<p id="ru-history-progress"></p>
+<p id="ru-author-summary" class="note"></p>
+<div class="scroll" id="ru-authors"></div>
+<div class="controls">
+<label>期間<select id="ru-period"><option value="7">過去7日</option><option value="30" selected>過去30日</option><option value="90">過去90日</option><option value="180">過去180日</option><option value="all">全期間</option><option value="custom">任意期間</option></select></label>
+<label>集計単位<select id="ru-grain"><option value="day">日別</option><option value="week">週別</option><option value="month">月別</option></select></label>
+<label>開始日<input id="ru-start" type="date"></label>
+<label>終了日<input id="ru-end" type="date"></label>
+<label>スケール<select id="ru-scale"><option value="linear">線形</option><option value="log">対数（log₁₀（1＋値））</option></select></label>
+<label>表示値<select id="ru-comparison"><option value="x">投稿件数</option><option value="normalized">正規化（最大値＝100）</option></select></label>
+</div>
+<details><summary>監視語を選択</summary>
+<div class="ru-selection">
+<button type="button" id="ru-select-all">全選択</button>
+<button type="button" id="ru-select-none">全解除</button>
+</div><fieldset id="ru-terms" class="ru-term-grid"><legend>複数選択できます</legend></fieldset></details>
+<p id="ru-status" role="status"></p>
+<p id="ru-comparison-note" class="note"></p>
+<div id="ru-chart"></div>
+<div id="ru-inspector" hidden><label for="ru-day">日付を選んで内訳を確認</label>
+<input id="ru-day" type="range" min="0" value="0">
+<output id="ru-day-counts" for="ru-day"></output></div>
+<div class="ru-legend" id="ru-legend"></div>
+<details id="ru-table-details"><summary>期間別データ</summary><div class="scroll" id="ru-table"></div></details>
+<ul id="ru-limitations" class="note"></ul>
 </section>
 <p id="english-unavailable" class="panel" role="status" hidden>英語版の公開データはまだありません。</p>
 <div id="china-panel">

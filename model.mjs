@@ -182,7 +182,7 @@ export function japaneseXSeries(data, start, end, selected, comparison, grain = 
     dates.push(day.toISOString().slice(0,10));
   }
   const chinese = new Map(), observed = new Set();
-  if (comparison !== 'x') {
+  if (comparison !== 'x' && data.japanese_x.terms.some(term => term.chinese_term_id !== null)) {
     const chineseIds = new Set(data.japanese_x.terms
       .filter(term => selected.has(term.id) && term.chinese_term_id !== null).map(term => term.chinese_term_id));
     if (chineseIds.size) {
@@ -254,7 +254,7 @@ export function mediaChartScale(rows, mode) {
 }
 
 export const operationSeries = {
- infra:'システム基盤', china:'中国メディア（簡体字）', english:'中国メディア（英語）', x:'日本語X動向',
+ infra:'システム基盤', china:'中国メディア（簡体字）', english:'中国メディア（英語）', x:'日本語X動向', ru:'ロシア対日X',
 };
 
 export function operationHistory(history, length, now, fresh) {
@@ -271,7 +271,7 @@ export function operationHistory(history, length, now, fresh) {
   })];
  }));
  const complete=rows.infra.slice(0,-1);
- const media=[...rows.china,...rows.english,...rows.x];
+ const media=[...rows.china,...rows.english,...rows.x,...rows.ru];
  const total=(key)=>media.reduce((sum,row)=>sum+(row[key] ?? 0),0);
  let streak=0;
  for(const row of [...complete].reverse()){
