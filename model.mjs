@@ -278,7 +278,13 @@ export function operationHistory(history, length, now, fresh) {
   if(row.state!=='normal') break;
   streak++;
  }
- return {days,rows,streak,
+ const states={normal:0,warning:0,error:0,unknown:0};
+ const reasons={};
+ for(const row of [...rows.infra,...media]){
+  states[row.state]++;
+  if(row.state==='warning' || row.state==='error') reasons[row.reason]=(reasons[row.reason] ?? 0)+1;
+ }
+ return {days,rows,streak,states,reasons,
   infra:[complete.filter(row=>row.state==='normal').length,complete.filter(row=>row.state!=='unknown').length],
   jobs:[total('succeeded'),total('jobs')],coverage:[total('filled'),total('target')]};
 }

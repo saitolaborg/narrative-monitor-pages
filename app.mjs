@@ -485,6 +485,7 @@ function statusGraph(label, rows, key, fixedMax) {
 }
 
 const operationReasons = {
+  api_limit:'API利用枠による収集待ち',
   unobserved:'観測記録なし', observation_gap:'観測間隔に欠測あり',
   infrastructure:'Docker・DB・スケジューラーの観測結果',
   infrastructure_pending:'基盤の直近観測は正常。本日の観測は継続中。',
@@ -539,7 +540,9 @@ function drawOperationHistory(data, now, fresh) {
   scroll.scrollLeft=scroll.scrollWidth;
   $('operation-detail').textContent='日付のセルを選ぶと観測の詳細を表示します。';
   $('operation-legend').replaceChildren(...Object.keys(statusLabels).map(key=>
-    el('span',operationMarks[key]+' '+statusLabels[key],'system-badge system-'+key)));
+    el('span',operationMarks[key]+' '+statusLabels[key]+' '+view.states[key],'system-badge system-'+key)));
+  $('operation-reasons').textContent=Object.entries(view.reasons).map(([reason,count])=>
+    (operationReasons[reason] ?? '理由未確認')+' '+count+'系列日').join(' ／ ');
   const rate=([part,total])=>total ? pct(100*part/total)+'（'+part+' / '+total+'）' : '未確認（0 / 0）';
   const metrics=[
     ['基盤の正常日率',rate(view.infra),'正常日 ÷ 判定できた終了済みJST日。正常日は4時間帯ごとに正常観測があり、注意・異常がない日。'],
@@ -583,7 +586,8 @@ function drawSystem(chinese) {
       const job = data.jobs[key];
       const confirmed = dbFresh || ['publish', 'history', 'web'].includes(key);
       return [label, statusBadge(confirmed ? job.state : 'unknown'),
-        job.running === null ? '未確認' : job.running ? '実行中' : '待機中',
+        confirmed && job.reason ? operationReasons[job.reason] :
+          job.running === null ? '未確認' : job.running ? '実行中' : '待機中',
         date(job.last_run_at), job.last_success_at ? date(job.last_success_at) + '（' + elapsed(job.last_success_at) + '前）' : '未確認'];
     }),
   ];
