@@ -212,11 +212,11 @@ td, th { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; w
 .operation-grid { width:100%; min-width:0; border-spacing:1px; border-collapse:separate; }
 .operation-grid th, .operation-grid td { padding:0; border:0; }
 .operation-grid th:first-child {
-  position:sticky; left:0; z-index:1; background:#fff; white-space:nowrap;
+  position:sticky; left:0; z-index:2; background:#fff; white-space:nowrap;
   padding-inline:.35rem; font-size:.78rem; width:1%;
 }
-.operation-grid thead th { position:relative; height:1.4rem; text-align:left; background:#fff; }
-.operation-grid thead span { position:absolute; bottom:.1rem; white-space:nowrap; font-size:.72rem; }
+.operation-grid thead th { position:relative; height:1.4rem; text-align:left; }
+.operation-grid thead span { position:absolute; z-index:1; bottom:.1rem; white-space:nowrap; font-size:.72rem; }
 .operation-grid .operation-month { border-inline-start:2px solid #86978e; }
 .operation-grid .operation-cell {
   display:block; width:100%; min-width:10px; height:1.25rem; padding:0; border:0;

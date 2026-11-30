@@ -534,7 +534,9 @@ function drawOperationHistory(data, now, fresh) {
     body.append(line);
   }
   grid.append(head,body);
-  $('operation-grid').replaceChildren(grid);
+  const scroll=$('operation-grid');
+  scroll.replaceChildren(grid);
+  scroll.scrollLeft=scroll.scrollWidth;
   $('operation-detail').textContent='日付のセルを選ぶと観測の詳細を表示します。';
   $('operation-legend').replaceChildren(...Object.keys(statusLabels).map(key=>
     el('span',operationMarks[key]+' '+statusLabels[key],'system-badge system-'+key)));
