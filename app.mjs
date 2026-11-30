@@ -578,6 +578,9 @@ function drawSystem(chinese) {
   };
   $('system-resources').replaceChildren(...Object.entries({cpu:'CPU', memory:'メモリ', disk:'ディスク'})
     .map(([key, label]) => el('div', label + '  ' + pct(data.resources[key]), 'system-resource')));
+  const ru = dbFresh ? data.ru_x : null;
+  const ruStatus = {complete:'正常',partial:'部分取得',api_limit:'API枠待ち',priority:'既存の通常収集待ち',
+    unverified:'検索条件未確認',failed:'取得失敗'};
   const jobRows = [
     ['Web Scheduler', statusBadge(data.scheduler), '—', date(data.scheduler_run_at), data.scheduler_success_at
       ? date(data.scheduler_success_at) + '（' + elapsed(data.scheduler_success_at) + '前）' : '未確認'],
@@ -599,9 +602,6 @@ function drawSystem(chinese) {
   table('system-jobs', ['機能', '状態', '実行状況', '最終実行', '最終正常実行（JST）'], jobRows);
   const activity = dbFresh ? data.activity : {};
   const x = dbFresh ? data.x : null;
-  const ru = dbFresh ? data.ru_x : null;
-  const ruStatus = {complete:'正常',partial:'部分取得',api_limit:'API枠待ち',priority:'既存の通常収集待ち',
-    unverified:'検索条件未確認',failed:'取得失敗'};
   $('system-ru-status').textContent = ru
     ? (ruStatus[ru.state] || '未確認') + ' ／ 最終実行 ' + date(ru.at) + ' ／ 最終取得 ' + date(ru.updated_at)
       + ' ／ 長期バックフィル 未設定'
