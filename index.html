@@ -129,10 +129,10 @@
 <body><header><h1>Narrative Monitor</h1><div class="updated">データ生成（JST） <strong id="updated">読込中</strong></div></header>
 <main>
 <nav id="monitor-tabs" class="panel monitor-tabs" aria-label="ダッシュボード" hidden>
-<button type="button" id="china-tab" aria-pressed="true" aria-controls="china-panel">中国メディア（簡体字）</button>
-<button type="button" id="english-tab" aria-pressed="false" aria-controls="china-panel english-unavailable">中国メディア（英語）</button>
-<button type="button" id="x-tab" aria-pressed="false" aria-controls="x-panel">日本語X動向</button>
-<button type="button" id="ru-tab" aria-pressed="false" aria-controls="ru-panel">ロシア対日X</button>
+<button type="button" id="china-tab" aria-pressed="true" aria-controls="china-panel">中国メディア（中）</button>
+<button type="button" id="english-tab" aria-pressed="false" aria-controls="china-panel english-unavailable">中国メディア（英）</button>
+<button type="button" id="x-tab" aria-pressed="false" aria-controls="x-panel">国内X（CN）</button>
+<button type="button" id="ru-tab" aria-pressed="false" aria-controls="ru-panel">国内X（RU）</button>
 <button type="button" id="status-tab" aria-pressed="false" aria-controls="status-panel">システム稼働状況</button>
 </nav>
 <section id="status-panel" class="panel" aria-labelledby="status-heading" hidden>
@@ -171,7 +171,7 @@
       <summary>18系列別の取得状況</summary>
       <div id="system-x-series" class="scroll"></div>
     </details>
-    <h3>ロシア対日X</h3><p id="system-ru-status"></p><div id="system-ru-days" class="scroll"></div>
+    <h3>国内X（RU）</h3><p id="system-ru-status"></p><div id="system-ru-days" class="scroll"></div>
     <h3>バックフィル進捗</h3>
     <p class="note">M APIの期間は終了日を含みません。記事はUTC日、日本語XはJSTのセルで進捗を集計します。</p>
     <div id="system-history" class="scroll"></div>
@@ -182,7 +182,7 @@
   <p id="system-updated" class="note"></p>
 </section>
 <section id="x-panel" class="panel" aria-labelledby="x-heading" hidden>
-<div class="section-heading"><h2 id="x-heading">日本語X投稿動向</h2><span>データソース　M API</span></div>
+<div class="section-heading"><h2 id="x-heading">国内X（CN）</h2><span>データソース　M API</span></div>
 <p id="x-updated"></p>
 <p id="x-history-progress"></p>
 <div class="controls">
@@ -209,7 +209,7 @@
 <ul id="x-limitations" class="note"></ul>
 </section>
 <section id="ru-panel" class="panel" aria-labelledby="ru-heading" hidden>
-<div class="section-heading"><h2 id="ru-heading">ロシア対日X</h2><span>データソース　M API</span></div>
+<div class="section-heading"><h2 id="ru-heading">国内X（RU）</h2><span>データソース　M API</span></div>
 <p id="ru-updated"></p>
 <p id="ru-history-progress"></p>
 <p id="ru-author-summary" class="note"></p>

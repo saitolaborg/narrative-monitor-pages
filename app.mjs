@@ -596,7 +596,7 @@ function drawSystem(chinese) {
   ];
   if (data.ru_x) {
     const labels={complete:'normal',partial:'warning',api_limit:'warning',priority:'warning',failed:'error'};
-    jobRows.push(['ロシア対日X',statusBadge(ru ? labels[ru.state] || 'unknown' : 'unknown'),
+    jobRows.push(['国内X（RU）',statusBadge(ru ? labels[ru.state] || 'unknown' : 'unknown'),
       ru ? ruStatus[ru.state] : '未確認',date(ru?.at),date(ru?.updated_at)]);
   }
   table('system-jobs', ['機能', '状態', '実行状況', '最終実行', '最終正常実行（JST）'], jobRows);

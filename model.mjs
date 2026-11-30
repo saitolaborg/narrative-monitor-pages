@@ -254,7 +254,7 @@ export function mediaChartScale(rows, mode) {
 }
 
 export const operationSeries = {
- infra:'システム基盤', china:'中国メディア（簡体字）', english:'中国メディア（英語）', x:'日本語X動向', ru:'ロシア対日X',
+ infra:'システム基盤', china:'中国メディア（中）', english:'中国メディア（英）', x:'国内X（CN）', ru:'国内X（RU）',
 };
 
 export function operationHistory(history, length, now, fresh) {
