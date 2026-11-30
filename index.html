@@ -136,6 +136,19 @@
 </nav>
 <section id="status-panel" class="panel" aria-labelledby="status-heading" hidden>
   <h2 id="status-heading">システム稼働状況</h2>
+  <section class="operation-history" aria-labelledby="operation-heading">
+    <div class="operation-toolbar">
+      <h3 id="operation-heading">長期稼働履歴</h3>
+      <div role="group" aria-label="履歴の表示期間">
+        <button type="button" id="operation-30" aria-pressed="true">30日</button>
+        <button type="button" id="operation-90" aria-pressed="false">90日</button>
+      </div>
+    </div>
+    <div id="operation-grid" class="operation-scroll" role="region" aria-label="JSTの日別稼働履歴" tabindex="0"></div>
+    <div id="operation-legend"></div>
+    <p id="operation-detail" aria-live="polite">日付のセルを選ぶと観測の詳細を表示します。</p>
+    <div id="operation-metrics" class="operation-metrics"></div>
+  </section>
   <p id="system-overview" role="status">状態未確認</p>
   <div id="system-details">
     <h3>リソース使用率</h3>

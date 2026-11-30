@@ -1,4 +1,4 @@
-import {includesRoute,fromURL,resolveState,toURL,aggregate,drillPeriod,articleURL,japaneseXSeries,periodLabel,missingDateRanges,mediaChartScale} from './model.mjs';
+import {includesRoute,fromURL,resolveState,toURL,aggregate,drillPeriod,articleURL,japaneseXSeries,periodLabel,missingDateRanges,mediaChartScale,operationSeries,operationHistory} from './model.mjs';
 const $=id=>document.getElementById(id);
 const labels={continuous:'継続収集対象',hold:'取得停止・保留',trial_only:'通常の定期設定なし',stopped:'継続設定あり・停止中',unverified:'稼働未確認'};
 const fmt=n=>n===null||n===undefined?'未確認':Number(n).toLocaleString('ja-JP'),pct=n=>n===null?'未確認':n.toFixed(1)+'%';
@@ -484,10 +484,80 @@ function statusGraph(label, rows, key, fixedMax) {
   return card;
 }
 
+const operationReasons = {
+  unobserved:'観測記録なし', observation_gap:'観測間隔に欠測あり',
+  infrastructure:'Docker・DB・スケジューラーの観測結果',
+  infrastructure_pending:'基盤の直近観測は正常。本日の観測は継続中。',
+  executions:'定期収集の実行結果を確認', coverage:'対象データの保存状況を確認', schedule:'定期実行の停止を観測',
+};
+const operationMarks = {normal:'●',warning:'▲',error:'×',unknown:'·'};
+let operationLength=30;
+let operationSignature;
+
+function drawOperationHistory(data, now, fresh) {
+  const view=operationHistory(data?.history, operationLength, new Date(now), fresh);
+  const signature=JSON.stringify(view);
+  if(signature===operationSignature) return;
+  operationSignature=signature;
+  const grid=el('table',undefined,'operation-grid');
+  const header=el('tr');
+  header.append(el('th','系列'));
+  const edge=(day,index)=>index===0 || day.endsWith('-01');
+  view.days.forEach((day,index)=>{
+    const cell=el('th',undefined,edge(day,index)?'operation-month':undefined);
+    cell.setAttribute('scope','col');
+    cell.setAttribute('aria-label',day);
+    if(edge(day,index)) cell.append(el('span',day.slice(5,7)+'月'));
+    header.append(cell);
+  });
+  const head=el('thead');
+  head.append(header);
+  const body=el('tbody');
+  for(const [key,label] of Object.entries(operationSeries)){
+    const line=el('tr');
+    const heading=el('th',label);
+    heading.setAttribute('scope','row');
+    line.append(heading);
+    view.rows[key].forEach((row,index)=>{
+      const cell=el('td',undefined,edge(row.day,index)?'operation-month':undefined);
+      const button=el('button',operationMarks[row.state],'operation-cell system-'+row.state);
+      button.type='button';
+      const text=[label, row.day+' JST', statusLabels[row.state], operationReasons[row.reason],
+        '最終観測 '+date(row.observed_at), '対象ジョブ '+fmt(row.jobs)+(row.jobs==null?'':'枠（成功 '+row.succeeded+'枠）'),
+        '収集状況 '+(row.target==null?'未確認':row.filled+' / '+row.target)].join(' ／ ');
+      button.setAttribute('aria-label',text);
+      const show=()=>{$('operation-detail').textContent=text;};
+      for(const event of ['mouseenter','focus','click']) button.addEventListener(event,show);
+      cell.append(button);
+      line.append(cell);
+    });
+    body.append(line);
+  }
+  grid.append(head,body);
+  $('operation-grid').replaceChildren(grid);
+  $('operation-detail').textContent='日付のセルを選ぶと観測の詳細を表示します。';
+  $('operation-legend').replaceChildren(...Object.keys(statusLabels).map(key=>
+    el('span',operationMarks[key]+' '+statusLabels[key],'system-badge system-'+key)));
+  const rate=([part,total])=>total ? pct(100*part/total)+'（'+part+' / '+total+'）' : '未確認（0 / 0）';
+  const metrics=[
+    ['基盤の正常日率',rate(view.infra),'正常日 ÷ 判定できた終了済みJST日。正常日は4時間帯ごとに正常観測があり、注意・異常がない日。'],
+    ['定期収集ジョブの成功率',rate(view.jobs),'成功のみを観測した枠 ÷ 結果を観測した定期実行枠。未確認の枠と長期バックフィルを除く。'],
+    ['データ取得充足率',rate(view.coverage),'充足した対象 ÷ 確認対象。メディアは各1 UTC日、日本語Xは前JST日の18系列。保存済み0件も充足に含む。'],
+    ['連続正常稼働日数',view.streak+'日','表示期間内で直近の終了済みJST日から連続する基盤の正常日。未確認・注意・異常で中断。'],
+  ];
+  $('operation-metrics').replaceChildren(...metrics.map(([label,value,definition])=>{
+    const card=el('div',undefined,'system-resource');
+    card.append(el('strong',label),el('b',value),el('small',definition));
+    return card;
+  }));
+  for(const length of [30,90]) $('operation-'+length).setAttribute('aria-pressed',String(length===operationLength));
+}
+
 function drawSystem(chinese) {
   const data = chinese.system_status;
   const now = Date.now();
   const fresh = statusIsFresh(data?.generated_at, now) && statusIsFresh(data?.observed_at, now);
+  drawOperationHistory(data,now,fresh);
   $('system-overview').replaceChildren(statusBadge(fresh ? data.state : 'unknown'));
   $('system-details').hidden = !fresh;
   $('system-updated').textContent = 'ダッシュボードデータ更新（JST） ' + date(chinese.metadata.generated_at_jst) +
@@ -629,6 +699,10 @@ $('next').addEventListener('click', () => { articlePage++; renderArticles(); });
 $('clear-theme').addEventListener('click',()=>apply({...state,term:'all',topic:'all'}));
 $('fixed-link').addEventListener('click',()=>apply({...state,preset:'custom'}));
 const urlEdition = () => new URLSearchParams(location.search).get('edition') === 'english' ? 'english' : 'china';
+for(const length of [30,90]) $('operation-'+length).addEventListener('click',()=>{
+  operationLength=length;
+  drawSystem(chinese);
+});
 for (const tab of ['china','english','x','status']) $(tab+'-tab').addEventListener('click', () => {
   if ($(tab+'-tab').getAttribute('aria-pressed') !== 'true') showTab(tab);
 });

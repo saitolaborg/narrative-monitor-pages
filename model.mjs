@@ -252,3 +252,33 @@ export function mediaChartScale(rows, mode) {
   mode==='log' ? value=>Math.log10(1+value) : value=>value;
  return {transform, maximum:mode==='normalized' ? 100 : Math.max(1, transform(peak))};
 }
+
+export const operationSeries = {
+ infra:'システム基盤', china:'中国メディア（簡体字）', english:'中国メディア（英語）', x:'日本語X動向',
+};
+
+export function operationHistory(history, length, now, fresh) {
+ const today=jstDay(now);
+ const days=Array.from({length}, (_,index)=>addDays(today,index-length+1));
+ const rows=Object.fromEntries(Object.keys(operationSeries).map(key=>{
+  const saved=new Map((history?.[key] ?? []).map(row=>[row.day,row]));
+  return [key,days.map(day=>{
+   const row=saved.get(day);
+   if(!row) return {day,state:'unknown',reason:'unobserved'};
+   if(row.state==='normal' && ((day===today && !fresh) ||
+      (day<today && row.reason==='infrastructure_pending'))) return {...row,state:'unknown',reason:'observation_gap'};
+   return row;
+  })];
+ }));
+ const complete=rows.infra.slice(0,-1);
+ const media=[...rows.china,...rows.english,...rows.x];
+ const total=(key)=>media.reduce((sum,row)=>sum+(row[key] ?? 0),0);
+ let streak=0;
+ for(const row of [...complete].reverse()){
+  if(row.state!=='normal') break;
+  streak++;
+ }
+ return {days,rows,streak,
+  infra:[complete.filter(row=>row.state==='normal').length,complete.filter(row=>row.state!=='unknown').length],
+  jobs:[total('succeeded'),total('jobs')],coverage:[total('filled'),total('target')]};
+}
