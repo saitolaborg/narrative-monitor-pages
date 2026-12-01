@@ -171,7 +171,7 @@
       <summary>18系列別の取得状況</summary>
       <div id="system-x-series" class="scroll"></div>
     </details>
-    <h3>国内X（RU）</h3><p id="system-ru-status"></p><div id="system-ru-days" class="scroll"></div>
+    <h3>国内X（RU）</h3><p id="system-ru-status"></p><p id="system-ru-spot"></p><div id="system-ru-days" class="scroll"></div>
     <h3>バックフィル進捗</h3>
     <p class="note">M APIの期間は終了日を含みません。記事はUTC日、日本語XはJSTのセルで進捗を集計します。</p>
     <div id="system-history" class="scroll"></div>
@@ -215,7 +215,7 @@
 <p id="ru-author-summary" class="note"></p>
 <div class="scroll" id="ru-authors"></div>
 <div class="controls">
-<label>期間<select id="ru-period"><option value="7">過去7日</option><option value="30" selected>過去30日</option><option value="90">過去90日</option><option value="180">過去180日</option><option value="all">全期間</option><option value="custom">任意期間</option></select></label>
+<label>期間<select id="ru-period"><option value="spot">履歴補完の10週間</option><option value="7">過去7日</option><option value="30" selected>過去30日</option><option value="90">過去90日</option><option value="180">過去180日</option><option value="all">全期間</option><option value="custom">任意期間</option></select></label>
 <label>集計単位<select id="ru-grain"><option value="day">日別</option><option value="week">週別</option><option value="month">月別</option></select></label>
 <label>開始日<input id="ru-start" type="date"></label>
 <label>終了日<input id="ru-end" type="date"></label>

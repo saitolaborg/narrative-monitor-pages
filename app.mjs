@@ -603,9 +603,9 @@ function drawSystem(chinese) {
   const activity = dbFresh ? data.activity : {};
   const x = dbFresh ? data.x : null;
   $('system-ru-status').textContent = ru
-    ? (ruStatus[ru.state] || '未確認') + ' ／ 最終実行 ' + date(ru.at) + ' ／ 最終取得 ' + date(ru.updated_at)
-      + ' ／ 長期バックフィル 未設定'
+    ? '通常収集 ／ ' + (ruStatus[ru.state] || '未確認') + ' ／ 最終実行 ' + date(ru.at) + ' ／ 最終取得 ' + date(ru.updated_at)
     : '未確認';
+  $('system-ru-spot').textContent = dbFresh && chinese.ru_x ? ruSpotProgress(chinese.ru_x) : '';
   table('system-ru-days',['日付（JST）','取得済み','欠測','明示的0件'],
     ru ? ru.daily.map(row=>[row.day,row.missing===null ? '未確認' : row.saved+'／12',fmt(row.missing),row.missing===null ? '未確認' : row.zero]) : [['未確認']]);
   $('system-charts').replaceChildren(...['china', 'english', 'x'].map(key =>
@@ -773,6 +773,14 @@ window.addEventListener('afterprint',()=>{
 });
 if (!window.monitorAnalyticsFrame) start();
 
+const ruSpotStart = '2026-09-21', ruSpotLastDay = '2026-11-29';
+
+function ruSpotProgress(x) {
+  const target = 70 * x.terms.length;
+  const saved = x.daily.filter(row => row.day >= ruSpotStart && row.day <= ruSpotLastDay).length;
+  return `履歴補完（${ruSpotStart} 〜 ${ruSpotLastDay} JST） 保存済み ${fmt(saved)}／${fmt(target)}セル、欠測 ${fmt(target-saved)}セル。`;
+}
+
 function setupJapaneseX(data, prefix='x') {
   const control = name => $(name.replace(/^x-/,prefix+'-'));
   const russian = prefix === 'ru';
@@ -787,6 +795,11 @@ function setupJapaneseX(data, prefix='x') {
   const period = control('x-period');
   function selectPeriod() {
     if (period.value === 'custom') return;
+    if (russian && period.value === 'spot') {
+      start.value = ruSpotStart;
+      end.value = ruSpotLastDay;
+      return;
+    }
     const recent = new Date(max + 'T00:00:00Z');
     if (period.value !== 'all') recent.setUTCDate(recent.getUTCDate() - (Number(period.value) - 1));
     start.value = period.value === 'all' ? min : [min,recent.toISOString().slice(0,10)].sort().at(-1);
@@ -800,7 +813,7 @@ function setupJapaneseX(data, prefix='x') {
   if (russian) {
     const latest = x.daily.filter(row => row.day === max);
     const or = latest.find(row => row.term_id === 0);
-    control('x-history-progress').textContent = `${max} JST ／ OR全体 ${fmt(or?.post_count)}件 ／ ${latest.length}／12系列取得`;
+    control('x-history-progress').textContent = `${max} JST ／ OR全体 ${fmt(or?.post_count)}件 ／ ${latest.length}／12系列取得。 ${ruSpotProgress(x)}`;
   }
   const historyEnd = '2026-11-24';
   if (!russian && x.coverage_start && x.coverage_start <= historyEnd) {
