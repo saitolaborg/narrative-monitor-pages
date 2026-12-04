@@ -1,4 +1,4 @@
-import {includesRoute,fromURL,resolveState,toURL,aggregate,drillPeriod,articleURL,japaneseXSeries,periodLabel,missingDateRanges,mediaChartScale,operationSeries,operationHistory} from './model.mjs';
+import {includesRoute,fromURL,resolveState,toURL,aggregate,drillPeriod,articleURL,japaneseXSeries,periodLabel,missingDateRanges,isMediaObservation,mediaChartScale,operationSeries,operationHistory} from './model.mjs';
 const $=id=>document.getElementById(id);
 const labels={continuous:'継続収集対象',hold:'取得停止・保留',trial_only:'通常の定期設定なし',stopped:'継続設定あり・停止中',unverified:'稼働未確認'};
 const fmt=n=>n===null||n===undefined?'未確認':Number(n).toLocaleString('ja-JP'),pct=n=>n===null?'未確認':n.toFixed(1)+'%';
@@ -72,6 +72,7 @@ function chart(rows) {
   const height = width < 500 ? 236 : 290;
   const top = 22, bottom = height - 34, right = width - 14;
   const mode = $('media-scale').value;
+  $('media-scale-note').hidden = mode !== 'log';
   const {transform, maximum} = mediaChartScale(rows, mode);
   const ticks = mode === 'linear' ? Math.min(4, maximum) : 4;
   const step = mode === 'linear' ? Math.ceil(maximum / ticks) : maximum / ticks;
@@ -107,8 +108,13 @@ function chart(rows) {
     node('text', {x, y:bottom+21, 'text-anchor':anchor, class:'chart-date-label'}, rows[index].date);
   }
 
-  const points = rows.map((row,index)=>({row,index,x:xAt(index),y:yAt(transform(row.occurrences)),
-    known:!unknownStates.has(row.collectionState)}));
+  const points = rows.map((row,index)=>{
+    const known = isMediaObservation(row);
+    return {row,index,x:xAt(index),y:known ? yAt(transform(row.occurrences)) : null,known};
+  });
+  if (!points.some(point=>point.known)) {
+    node('text', {x:(left+right)/2,y:(top+bottom)/2,'text-anchor':'middle'}, 'データなし');
+  }
   let segment = [];
   function drawSegment() {
     if (segment.length > 1) node('polyline', {
@@ -154,8 +160,9 @@ function chart(rows) {
     active = point;
     const {row,x,y,marker,target} = point;
     marker?.classList.add('active');
-    for (const [line, attrs] of [[vertical,{x1:x,x2:x,y1:top,y2:bottom}],
-                                 [horizontal,{x1:left,x2:right,y1:y,y2:y}]]) {
+    const lines = [[vertical,{x1:x,x2:x,y1:top,y2:bottom}]];
+    if (point.known) lines.push([horizontal,{x1:left,x2:right,y1:y,y2:y}]);
+    for (const [line, attrs] of lines) {
       for (const [key,value] of Object.entries(attrs)) line.setAttribute(key,value);
     }
     guides.setAttribute('visibility','visible');
@@ -185,7 +192,7 @@ function chart(rows) {
     tooltip.replaceChildren(...details);
     tooltip.hidden = false;
     tooltip.classList.toggle('pinned',pinned===point);
-    positionTooltip(tooltip,svg,x,y,width,height);
+    positionTooltip(tooltip,svg,x,y ?? bottom,width,height);
     target.setAttribute('aria-describedby', tooltip.id);
   }
 

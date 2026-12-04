@@ -121,7 +121,8 @@ export function aggregate(data,state){
  const collectionState=items.some(confirmed)?'saved':items.length?'unjudged':axis==='first_seen_day' && runs.some(r=>r.confirmed&&r.matching_observed)?'observed_zero':runs.some(r=>r.status==='failed')?'failed':'no_run';
  return {date,collectionState,...counts(filterMatch ? items.filter(a=>matching(a).length) : items)};});
  const publishedBuckets=new Map([...time.keys()].map(day=>[day,[]]));
- for(const article of coverageRows) {
+ // The publication chart has its own axis, including retrospectively discovered articles.
+ for(const article of all) {
   const day=article.published_day;
   if(day && day>=state.start && day<=state.end) publishedBuckets.get(bucket(day,state.grain)).push(article);
  }
@@ -245,8 +246,13 @@ export function japaneseXSeries(data, start, end, selected, comparison, grain = 
 }
 
 
+export function isMediaObservation(row) {
+ return ['saved','observed_zero'].includes(row.collectionState) &&
+  Number.isFinite(row.occurrences) && row.occurrences >= 0;
+}
+
 export function mediaChartScale(rows, mode) {
- const known = rows.filter(row=>!['no_run','failed','unjudged'].includes(row.collectionState));
+ const known = rows.filter(isMediaObservation);
  const peak = known.reduce((max,row)=>Math.max(max,row.occurrences),0);
  const transform = mode==='normalized' ? value=>peak ? value*100/peak : 0 :
   mode==='log' ? value=>Math.log10(1+value) : value=>value;
