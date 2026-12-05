@@ -1,4 +1,4 @@
-import {includesRoute,fromURL,resolveState,toURL,aggregate,drillPeriod,articleURL,japaneseXSeries,periodLabel,missingDateRanges,isMediaObservation,mediaChartScale,operationSeries,operationHistory} from './model.mjs';
+import {seriesLabel,selectedMediaSeries,mediaSelection,includesRoute,fromURL,resolveState,toURL,aggregate,drillPeriod,articleURL,japaneseXSeries,periodLabel,missingDateRanges,isMediaObservation,mediaChartScale,operationSeries,operationHistory} from './model.mjs';
 const $=id=>document.getElementById(id);
 const labels={continuous:'継続収集対象',hold:'取得停止・保留',trial_only:'通常の定期設定なし',stopped:'継続設定あり・停止中',unverified:'稼働未確認'};
 const fmt=n=>n===null||n===undefined?'未確認':Number(n).toLocaleString('ja-JP'),pct=n=>n===null?'未確認':n.toFixed(1)+'%';
@@ -40,7 +40,7 @@ function action(label, handler) {
   return button;
 }
 function drill(changes) {
-  apply({...state,...changes});
+  apply({...state,...changes,...('term' in changes || 'topic' in changes ? {series:undefined} : {})});
   $('results-heading').focus();
 }
 function periodDrill(period) {
@@ -134,11 +134,14 @@ function chart(rows) {
   const targets = node('g', {});
   const tooltip = chartTooltip('publication-tooltip');
 
-  const terms = dataset.terms.filter(t=>(state.term==='all' || String(t.id)===state.term)
-                                   && (state.topic==='all' || t.topic===state.topic));
-  const termLabel = terms.length===1 ? terms[0].phrase : state.topic==='all' ?
-    (edition === 'english' ? '17系列のいずれかに一致' : '正式17語の合計') : dataset.themes.find(t=>t.id===state.topic).label+'の合計';
+  const selected = selectedMediaSeries(dataset,state);
+  const terms = dataset.terms.filter(term=>selected.has(term.id));
+  const theme = dataset.themes.find(row=>row.id===state.topic);
+  const termLabel = terms.length===1 ? seriesLabel(terms[0]) : theme ? theme.label+'の合計' :
+    terms.length===dataset.terms.length ?
+      (edition === 'english' ? '17系列のいずれかに一致' : '正式17語の合計') : '選択系列の合計';
   const siteLabel = state.site==='all' ? null : dataset.sites.find(s=>s.id===state.site).label;
+  $('media-legend').replaceChildren(tooltipRow(termLabel,'','#006b59'));
   const dateLabel = state.grain==='day' ? '記事掲載日' : '記事掲載日（集計期間開始）';
   const dayOf = row => row.date.length === 7 ? row.date+'-01' : row.date;
   let active, pinned;
@@ -185,7 +188,7 @@ function chart(rows) {
       const hits = terms.filter(t=>row.termOccurrences[t.id] > 0);
       if (hits.length) {
         const list = el('ul');
-        for (const term of hits) list.append(el('li', `${term.phrase}：${fmt(row.termOccurrences[term.id])}${edition === 'english' ? '件' : '回'}`));
+        for (const term of hits) list.append(el('li', `${seriesLabel(term)}：${fmt(row.termOccurrences[term.id])}${edition === 'english' ? '件' : '回'}`));
         details.push(list);
       }
     }
@@ -273,7 +276,7 @@ function articleCard(article) {
   heading.append(external(article.title, article.url));
   card.append(el('small', site.label),heading);
   for (const id of new Set(article.matches.map(match=>match.term_id))) {
-    card.append(el('span',dataset.terms.find(term=>term.id===id).phrase,'tag'));
+    card.append(el('span',seriesLabel(dataset.terms.find(term=>term.id===id)),'tag'));
   }
   card.append(
     el('p',article.m_api_csv && !article.body_ok && !article.matches.length
@@ -289,11 +292,13 @@ function articleCard(article) {
   }
   if (article.overview?.text) card.append(el('small',overviewSource[article.overview.source]));
   const original = external('原文を開く',article.url);
-  original.className = 'original-link';
-  card.append(original);
-  const source = external(article.url,article.url);
-  source.className = 'print-source';
-  card.append(source);
+  if (article.url) {
+    original.className = 'original-link';
+    card.append(original);
+    const source = external(article.url,article.url);
+    source.className = 'print-source';
+    card.append(source);
+  }
   return card;
 }
 function renderArticles(print = false) {
@@ -306,32 +311,95 @@ function renderArticles(print = false) {
   $('articles').replaceChildren(...(articles.length ? articles.slice(offset,end).map(articleCard)
     : [el('p','選択条件で一致を確認できた記事はありません。','empty')]));
 }
-function renderThemes() {
-  const open = new Set([...$('theme-groups').querySelectorAll('details[open]')].map(group=>group.dataset.theme));
-  $('theme-groups').replaceChildren(...dataset.themes.map(theme => {
-    const terms = dataset.terms.filter(term=>term.topic===theme.id);
-    const group = el('div',undefined,'theme-group');
-    const details = el('details');
-    details.dataset.theme = theme.id;
-    details.open = open.has(theme.id) || state.topic===theme.id;
-    details.append(el('summary',edition === 'english' ? theme.label : `${theme.label}（${terms.length}語）`));
-    const keywords = el('div',undefined,'theme-keywords');
-    for (const term of terms) {
-      const selected = state.term===String(term.id);
-      const label = edition === 'english' ? theme.expressions.join(' / ') : term.phrase;
-      const button = action(label,()=>drill({topic:selected?'all':theme.id,term:selected?'all':String(term.id)}));
-      button.setAttribute('aria-pressed',String(selected));
-      keywords.append(button);
+// Both media editions plot the aggregate of the chosen series. X plots
+// each selected series using the same colors as its picker swatches.
+const xPalette = ['#096958','#a33222','#175590','#734390','#8b5905','#126a82','#88245b','#42651c','#59431e',
+  '#784331','#4374b8','#b2447d','#556b31','#087a85','#663f72','#a4501c','#4b5a8f','#506268'];
+
+function monitorPicker(root, count, all, none, groups, onChange, signal) {
+  let selected = new Set();
+  function update(ids) {
+    selected = new Set(ids);
+    let themes = 0;
+    for (const group of controls) {
+      const size = group.series.filter(({id,input}) => (input.checked = selected.has(id))).length;
+      if (group.theme && size) themes++;
+      group.input.checked = size === group.series.length;
+      group.input.indeterminate = size > 0 && size < group.series.length;
     }
-    details.append(keywords);
-    const selected = state.topic===theme.id && state.term==='all';
-    const filter = action('テーマで絞る',()=>drill({topic:selected?'all':theme.id,term:'all'}));
-    filter.setAttribute('aria-pressed',String(selected));
-    group.append(details, filter);
-    return group;
-  }));
-  $('clear-theme').disabled = state.topic==='all' && state.term==='all';
+    count.textContent = (groups.some(group=>group.theme) ? `${themes}テーマ・` : '') + `${selected.size}系列を選択中`;
+    all.disabled = selected.size === groups.reduce((n, group)=>n+group.series.length,0);
+    none.disabled = selected.size === 0;
+  }
+  function choose(ids) {
+    update(ids);
+    onChange(new Set(selected));
+  }
+  function checkbox(label, color, change) {
+    const item = el('label',undefined,'selection-option');
+    const input = el('input');
+    input.type = 'checkbox';
+    input.addEventListener('change',()=>change(input.checked));
+    item.append(input);
+    if (color) {
+      const swatch = el('span',undefined,'selection-swatch');
+      swatch.style = 'background-color:'+color;
+      swatch.setAttribute('aria-hidden','true');
+      item.append(swatch);
+    }
+    item.append(el('span',label));
+    return {item,input};
+  }
+  function toggle(series, checked) {
+    const ids = new Set(selected);
+    for (const {id} of series) checked ? ids.add(id) : ids.delete(id);
+    choose(ids);
+  }
+  const controls = groups.map(({theme,label,series,words}) => {
+    const card = el('div',undefined,'selection-group');
+    const grouped = series.length > 1;
+    const parent = checkbox(label,series[0].color,checked=>toggle(series,checked));
+    card.append(parent.item);
+    const children = grouped ? el('details',undefined,'selection-details') : null;
+    if (children) {
+      children.append(el('summary','系列一覧'));
+      card.append(children);
+    }
+    const items = children ? series.map(row => {
+      const child = checkbox(row.label,row.color,checked=>toggle([row],checked));
+      children.append(child.item);
+      return {id:row.id,input:child.input};
+    }) : [{id:series[0].id,input:parent.input}];
+    if (words?.length) {
+      const details = el('details',undefined,'selection-details');
+      details.append(el('summary','公開監視ワード'),el('p',words.join(' ／ ')));
+      card.append(details);
+    }
+    return {card,theme,input:parent.input,series:items};
+  });
+  root.replaceChildren(...controls.map(row=>row.card));
+  all.addEventListener('click',()=>choose(groups.flatMap(group=>group.series.map(row=>row.id))),{signal});
+  none.addEventListener('click',()=>choose([]),{signal});
+  return {update,selected:()=>new Set(selected)};
 }
+
+let mediaPicker, mediaPickerEvents;
+function setupMediaPicker() {
+  mediaPickerEvents?.abort();
+  mediaPickerEvents = new AbortController();
+  const groups = dataset.themes.map(theme => {
+    const members = dataset.terms.filter(term=>term.topic===theme.id);
+    return {
+      theme:true,label:theme.label,
+      series:members.map(term=>({id:term.id,label:seriesLabel(term),color:'#006b59'})),
+      words:theme.expressions,
+    };
+  }).filter(group=>group.series.length);
+  mediaPicker = monitorPicker($('theme-groups'),$('media-selection-count'),
+    $('media-select-all'),$('clear-theme'),groups,
+    ids=>apply({...state,...mediaSelection(dataset,ids)}),mediaPickerEvents.signal);
+}
+
 function matrixButton(site,cell) {
   const keyword = dataset.themes.find(theme=>theme.id===cell.theme);
   const button = action(fmt(cell.count),()=>drill({site:site.id,topic:cell.theme}));
@@ -339,6 +407,7 @@ function matrixButton(site,cell) {
   return button;
 }
 function render(){const result=aggregate(dataset,state);$('error').hidden=true;$('loading').hidden=true;$('content').hidden=false;
+mediaPicker.update(selectedMediaSeries(dataset,state));
 for(const k of ['start','end','site','term','topic','grain','axis','route','sort'])$(k).value=state[k];
 for(const b of $('presets').children)b.setAttribute('aria-pressed',String(b.dataset.preset===state.preset));
 $('updated').textContent=date(dataset.metadata.generated_at_jst);$('latest').textContent='選択媒体・期間終端までの最新収集成功: '+date(result.latestSuccess);
@@ -418,9 +487,14 @@ $('metrics').replaceChildren(...[
   box.append(el('span', label), el('strong', fmt(n)), el('small', definition));
   return box;
 }));
-$('scope').textContent=`${dataset.metadata.state_definition} ${state.term!=='all'||state.topic!=='all'?'語句・テーマ指定中の観測母数は、その条件で一致が確認できた記事に限定します。':''} HTTP取得成功率 ${pct(s.httpRate)} ／ 抽出成功率 ${pct(s.extractRate)} ／ 累積取得試行 ${fmt(s.attempts)}件。本文対象外 ${fmt(s.bodyNA)}記事。`;
+$('scope').textContent=`${dataset.metadata.state_definition} ${state.series!==undefined||state.term!=='all'||state.topic!=='all'?'語句・テーマ指定中の観測母数は、その条件で一致が確認できた記事に限定します。':''} HTTP取得成功率 ${pct(s.httpRate)} ／ 抽出成功率 ${pct(s.extractRate)} ／ 累積取得試行 ${fmt(s.attempts)}件。本文対象外 ${fmt(s.bodyNA)}記事。`;
 $('chart-label').textContent='記事掲載日基準 · '+countLabel()+' · '+({day:'日別',week:'週別',month:'月別'}[state.grain]);
-chart(edition === 'english' ? result.publicationSeries.map(row => ({...row, occurrences: row.matched})) : result.publicationSeries);
+if (selectedMediaSeries(dataset,state).size) chart(edition === 'english' ? result.publicationSeries.map(row => ({...row, occurrences: row.matched})) : result.publicationSeries);
+else {
+  chartRows = null;
+  $('media-legend').replaceChildren();
+  $('chart').replaceChildren(el('p','表示する系列を選択してください。'));
+}
 const undated = result.unassignedPublication;
 $('publication-unassigned').textContent = `掲載日不明・矛盾 ${fmt(undated.observed)}記事 ／ 保存済み一致 ${fmt(undated.matched)}記事${edition === 'english' ? '' : '・'+fmt(undated.occurrences)+'回'}（選択中の媒体・語句・発見経路。期間に割り当てられません）`;
 table('series-table',['掲載日・集計期間開始','保存記事の状態',countLabel()],result.publicationSeries.map(r=>[
@@ -428,7 +502,6 @@ table('series-table',['掲載日・集計期間開始','保存記事の状態',c
   ({saved:'保存記事あり',no_run:'掲載記事の保存未確認',unjudged:'発見済み・一致未確認'})[r.collectionState],
   unknownStates.has(r.collectionState)?'未確認':fmt(edition === 'english' ? r.matched : r.occurrences),
 ]));
-renderThemes();
 table('matrix',['媒体',...dataset.themes.map(theme=>theme.label)],result.matrix.map(({site,cells})=>[
   action(site.label,()=>drill({site:site.id})),
   ...cells.map(cell=>cell.count === null ? (cell.active ? '—' : '対象外') :
@@ -447,7 +520,7 @@ table('sites',['媒体','種別','通常収集','バックフィル','最終成�
 articles = result.articles;
 articlePage = 0;
 renderArticles();
-$('limits').replaceChildren(...[dataset.metadata.time_definition,dataset.metadata.occurrence_definition,...dataset.metadata.limitations].map(s=>el('li',s)));$('version').textContent=dataset.metadata.dictionary_version;$('dictionary').textContent=dataset.terms.map(t=>t.phrase).join(' ／ ');
+$('limits').replaceChildren(...[dataset.metadata.time_definition,dataset.metadata.occurrence_definition,...dataset.metadata.limitations].map(s=>el('li',s)));$('version').textContent=dataset.metadata.dictionary_version;$('dictionary').textContent=dataset.terms.map(seriesLabel).join(' ／ ');$('dictionary').hidden = $('dictionary-version').hidden = dataset.public_watch_words === false;
 history.replaceState(null,'',editionURL(state));
 $('print-url').textContent = new URL(editionURL({...state, preset:'custom'}), location.href).href;
 }
@@ -634,7 +707,7 @@ function drawSystem(chinese) {
     ' ／ 失敗 ' + x.failed + '。直近7日間の欠測率 ' + pct(100 * missing / 126) : '取得品質は未確認';
   table('system-x', ['日付（JST）', '取得済み（0件含む）', '欠測', '明示的0件'],
     x ? x.daily.map(row => [row.day, row.saved + '／18', row.missing, row.zero]) : [['未確認']]);
-  const seriesNames = new Map((chinese.japanese_x?.terms || []).map(row => [row.id, row.keyword]));
+  const seriesNames = new Map((chinese.japanese_x?.terms || []).map(row => [row.id, seriesLabel(row)]));
   const cellLabels = {saved:'取得済み', zero:'0件', missing:'欠測'};
   const seriesRows = [0, ...Array.from({length:17}, (_, i) => i + 5)].map((id, column) =>
     [seriesNames.get(id) ?? (id === 0 ? 'OR全体' : '系列 ' + column),
@@ -661,17 +734,18 @@ function drawSystem(chinese) {
 
 export async function start(){try{const response=await fetch(new URL('./data.json',import.meta.url),{cache:'no-cache'});if(!response.ok)throw Error('公開データの読込に失敗しました。');dataset=await response.json();dataset.themes ||= [...new Set(dataset.terms.map(t=>t.topic))].map(id=>({id,label:id}));if(dataset.metadata.schema_version!==1)throw Error('未対応のデータ形式です。');
 const chinese = dataset;
+const mediaStates = new Map();
 const drawX = chinese.japanese_x ? setupJapaneseX(chinese) : null;
 const drawRu = chinese.ru_x ? setupJapaneseX({...chinese,japanese_x:chinese.ru_x},'ru') : () => {
   $('ru-updated').textContent = '公開集計は未確認です。';
-  $('ru-panel').querySelectorAll('.controls,details').forEach(node=>node.hidden=true);
+  $('ru-panel').querySelectorAll('.controls,.monitor-selection,details').forEach(node=>node.hidden=true);
 };
 $('china-tab').disabled = false;
 $('english-tab').disabled = false;
 $('x-tab').disabled = !drawX;
 
 function setMediaOptions() {
-for(const [id,rows] of [['site',dataset.sites.map(s=>[s.id,s.label])],['term',dataset.terms.map(t=>[String(t.id),t.phrase])],['topic',dataset.themes.map(t=>[t.id,t.label])]]){
+for(const [id,rows] of [['site',dataset.sites.map(s=>[s.id,s.label])],['term',dataset.terms.map(t=>[String(t.id),seriesLabel(t)])],['topic',dataset.themes.map(t=>[t.id,t.label])]]){
   const select = $(id);
   select.replaceChildren(select.options[0]);
   for(const [value,label] of rows){const o=el('option',label);o.value=value;select.append(o);}
@@ -680,6 +754,7 @@ for(const [id,rows] of [['site',dataset.sites.map(s=>[s.id,s.label])],['term',da
 
 function showTab(key, useURL = false) {
   const englishMissing = key === 'english' && !chinese.english_media;
+  if (['china','english'].includes(edition) && state && !useURL) mediaStates.set(edition,state);
   if (key !== edition) articles = null;
   $('english-unavailable').hidden = !englishMissing;
   $('china-panel').hidden = englishMissing || key === 'x' || key === 'ru' || key === 'status';
@@ -705,6 +780,7 @@ function showTab(key, useURL = false) {
   }
   dataset = key === 'english' ? chinese.english_media : chinese;
   setMediaOptions();
+  setupMediaPicker();
   if (useURL) {
     try {state=fromURL(location.search,dataset);}
     catch(e) {
@@ -715,7 +791,7 @@ function showTab(key, useURL = false) {
       return;
     }
   } else {
-    state=resolveState({},dataset);
+    state=resolveState(mediaStates.get(key) ?? {},dataset);
   }
   render();
 }
@@ -725,11 +801,10 @@ for(const [value,label] of [['7','直近7日'],['30','直近30日'],['90','直�
 });$('presets').append(b);}
 $('filters').addEventListener('submit',event=>{event.preventDefault();apply({...state,...Object.fromEntries(['start','end','site','term','topic','grain','axis','route'].map(k=>[k,$(k).value]))});});
 for(const id of ['start','end'])$(id).addEventListener('change',()=>apply({...state,preset:'custom',start:$('start').value,end:$('end').value,grain:undefined}));
-for(const id of ['site','term','topic','grain','axis','route','sort'])$(id).addEventListener('change',()=>apply({...state,[id]:$(id).value}));
-$('clear-filters').addEventListener('click',()=>apply({...state,site:'all',term:'all',topic:'all',route:'all'}));
+for(const id of ['site','term','topic','grain','axis','route','sort'])$(id).addEventListener('change',()=>apply({...state,[id]:$(id).value,...(['term','topic'].includes(id)?{series:undefined}:{})}));
+$('clear-filters').addEventListener('click',()=>apply({...state,site:'all',term:'all',topic:'all',route:'all',series:undefined}));
 $('previous').addEventListener('click', () => { articlePage--; renderArticles(); });
 $('next').addEventListener('click', () => { articlePage++; renderArticles(); });
-$('clear-theme').addEventListener('click',()=>apply({...state,term:'all',topic:'all'}));
 $('fixed-link').addEventListener('click',()=>apply({...state,preset:'custom'}));
 const urlEdition = () => new URLSearchParams(location.search).get('edition') === 'english' ? 'english' : 'china';
 for(const length of [30,90]) $('operation-'+length).addEventListener('click',()=>{
@@ -769,7 +844,7 @@ function trackTabView(key) {
 }
 window.addEventListener('beforeprint', () => {
   if (articles) renderArticles(true);
-  printGroups = [...$('theme-groups').querySelectorAll('details:not([open])')];
+  printGroups = [$('media-selection-list'), ...$('theme-groups').querySelectorAll('details')].filter(group=>!group.open);
   for (const group of printGroups) group.open = true;
   $('printed-at').textContent = '印刷日時（JST） ' + date(new Date());
 });
@@ -832,22 +907,14 @@ function setupJapaneseX(data, prefix='x') {
     control('x-history-progress').textContent = `${status}（${x.coverage_start} 〜 ${historyEnd} JST） 保存済み ${fmt(savedCells)}／${fmt(targetCells)}セル、欠測 ${fmt(missingCells)}セル。`;
   }
   control('x-limitations').replaceChildren(...x.limitations.map(note => el('li',note)));
-  const inputs = x.terms.map(term => {
-    const input = el('input');
-    input.type = 'checkbox';
-    input.checked = russian ? term.id <= 3 : term.id === 0;
-    const label = el('label');
-    label.append(input, document.createTextNode(term.keyword));
-    control('x-terms').append(label);
-    input.addEventListener('change',render);
-    return [term.id,input];
-  });
-  for (const [id, checked] of [['x-select-all',true],['x-select-none',false]]) {
-    control(id).addEventListener('click',() => {
-      for (const [,input] of inputs) input.checked = checked;
-      render();
-    });
-  }
+  const colors = new Map(x.terms.map((term,i)=>[term.id,xPalette[i]]));
+  const groups = x.terms.map(term => ({
+    label:seriesLabel(term),
+    series:[{id:term.id,label:seriesLabel(term),color:colors.get(term.id)}],
+  }));
+  const picker = monitorPicker(control('x-terms'),control('x-selection-count'),
+    control('x-select-all'),control('x-select-none'),groups,render);
+  picker.update(x.terms.filter(term=>russian ? term.id <= 3 : term.id === 0).map(term=>term.id));
   const inspector = control('x-day'), resultTable = control('x-table-details');
   let inspectDay = () => {};
   let dismissTooltip = () => {};
@@ -860,11 +927,11 @@ function setupJapaneseX(data, prefix='x') {
   return render;
 
   function render() {
-    const selected = new Set(inputs.filter(([,input]) => input.checked).map(([id]) => id));
+    const selected = picker.selected();
     const mode = control('x-comparison').value;
     const log = control('x-scale').value === 'log';
     if (!start.value || !end.value || start.value > end.value || !start.validity.valid || !end.validity.valid || !selected.size) {
-      control('x-status').textContent = '有効な期間と監視語を選択してください。';
+      control('x-status').textContent = '有効な期間と監視系列を選択してください。';
       control('x-comparison-note').textContent = '';
       control('x-inspector').hidden = true;
       renderTable = () => {};
@@ -891,16 +958,13 @@ function setupJapaneseX(data, prefix='x') {
           + (grain==='day' ? '' : ' ／ 前期比 '+pct(change))
         : 'ユニーク投稿アカウント（ハンドル基準）は選択期間で未取得です。';
       table('ru-authors',['対象期間（JST・終了日含まず）','系列','ユニーク投稿アカウント（ハンドル基準）'],
-        latest.map(row=>[row.start_day+' ～ '+row.end_day,x.terms.find(term=>term.id===row.term_id).keyword,
+        latest.map(row=>[row.start_day+' ～ '+row.end_day,seriesLabel(x.terms.find(term=>term.id===row.term_id)),
           fmt(row.author_handles)]));
     }
     const rawNote = 'XはJSTの日本語投稿件数、中国メディアは保存記事の掲載日別の語句出現回数です。掲載日のタイムゾーンは日付の根拠に依存します。時系列の相関や先行だけでは因果関係や影響工作は判断できません。';
     const normNote = '表示期間内の系列ごとの最大値を100とし、全点0の系列は0、欠測日は欠測のまま表示します。';
     control('x-comparison-note').textContent = [mode !== 'x' && !russian ? rawNote : '', mode === 'normalized' ? normNote : '',
       log ? '対数軸は log₁₀(1＋値) を使い、0件を基線上に描きます。' : ''].filter(Boolean).join(' ');
-    const palette = ['#096958','#a33222','#175590','#734390','#8b5905','#126a82','#88245b','#42651c','#59431e',
-      '#784331','#4374b8','#b2447d','#556b31','#087a85','#663f72','#a4501c','#4b5a8f','#506268'];
-    const colors = new Map(x.terms.map((term,i)=>[term.id,palette[i]]));
     const svgNS = 'http://www.w3.org/2000/svg';
     function node(tag, attrs, parent, label) {
       const element = document.createElementNS(svgNS,tag);
@@ -968,7 +1032,8 @@ function setupJapaneseX(data, prefix='x') {
         : missing.length ? `部分集計：${known}日／${days}日取得済み。未取得：${missingDateRanges(missing)}`
         : days>1 ? `対象期間取得済み：${known}日／${days}日` : '取得済み';
       const source = line.chinese ? '中国メディア・記事掲載日ベースの語句出現回数' : 'M API・日本語X投稿件数（JST）';
-      const label = line.term===0&&!line.chinese ? 'X · OR全体（17語）' : line.label;
+      const label = line.term===0&&!line.chinese && !russian && data.public_watch_words !== false
+        ? 'X · OR全体（17語）' : line.label;
       return tooltipRow(label,value+normalized,colors.get(line.term),`${source} ／ ${coverage}`);
     };
     inspectDay = (i,show=false) => {

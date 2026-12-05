@@ -4,6 +4,27 @@ export const jstDay=(date=new Date())=>new Date(date.getTime()+9*3600000).toISOS
 const addDays=(day,n)=>new Date(Date.parse(day+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
 export function validDay(s){return /^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;}
 export function autoGrain(start,end){const days=(Date.parse(end)-Date.parse(start))/86400000+1;return days<=60?'day':days<=180?'week':'month';}
+export const seriesLabel = series => series.label ?? series.phrase ?? series.keyword;
+
+export function selectedMediaSeries(data, state) {
+ return new Set(data.terms.filter(term => state.series !== undefined
+  ? state.series.includes(String(term.id))
+  : (state.term === 'all' || String(term.id) === state.term) &&
+    (state.topic === 'all' || term.topic === state.topic)).map(term => term.id));
+}
+
+export function mediaSelection(data, ids) {
+ const term = ids.size === 1 ? data.terms.find(row => ids.has(row.id)) : null;
+ const theme = data.themes.find(row => {
+  const members = data.terms.filter(term => term.topic === row.id);
+  return members.length === ids.size && members.every(term => ids.has(term.id));
+ });
+ if (ids.size === data.terms.length) return {term:'all',topic:'all',series:undefined};
+ if (theme) return {term:'all',topic:theme.id,series:undefined};
+ if (term) return {term:String(term.id),topic:term.topic,series:undefined};
+ return {term:'all',topic:'all',series:[...ids].map(String)};
+}
+
 export function resolveState(input,data,now=new Date()){
  const preset=presets.includes(input.preset)?input.preset:'30',today=jstDay(now);
  let start=input.start,end=input.end;
@@ -23,7 +44,9 @@ export function resolveState(input,data,now=new Date()){
  const site=data.sites.some(s=>s.id===input.site)?input.site:'all';
  const term=data.terms.some(t=>String(t.id)===input.term)?input.term:'all';
  const topic=data.terms.some(t=>t.topic===input.topic)?input.topic:'all';
- return {preset,start,end,site,term,topic,route:['regular','openai','m_api'].includes(input.route)?input.route:'all',grain:['day','week','month'].includes(input.grain)?input.grain:autoGrain(start,end),metric:input.metric==='occurrences'?'occurrences':'articles',axis:input.axis==='published'?'published':'first_seen',sort:['published','observed','occurrences'].includes(input.sort)?input.sort:'axis'};
+ const series = input.series === undefined ? undefined : String(input.series).split(',');
+ return {preset,start,end,site,term,topic,...(series === undefined ? {} :
+  {series:data.terms.map(t=>String(t.id)).filter(id=>series.includes(id))}),route:['regular','openai','m_api'].includes(input.route)?input.route:'all',grain:['day','week','month'].includes(input.grain)?input.grain:autoGrain(start,end),metric:input.metric==='occurrences'?'occurrences':'articles',axis:input.axis==='published'?'published':'first_seen',sort:['published','observed','occurrences'].includes(input.sort)?input.sort:'axis'};
 }
 export function fromURL(search,data,now){return resolveState(Object.fromEntries(new URLSearchParams(search)),data,now);}
 export function toURL(state){return '?'+new URLSearchParams(state).toString();}
@@ -80,8 +103,8 @@ export function includesRoute(row, route) {
  return true;
 }
 export function aggregate(data,state){
- const selectedTerms=new Set(data.terms.filter(t=>(state.term==='all'||String(t.id)===state.term)&&(state.topic==='all'||t.topic===state.topic)).map(t=>t.id));
- const filterMatch=state.term!=='all'||state.topic!=='all';
+ const selectedTerms=selectedMediaSeries(data,state);
+ const filterMatch=state.series!==undefined||state.term!=='all'||state.topic!=='all';
  const matching=(a)=>(a.matches||[]).filter(m=>selectedTerms.has(m.term_id));
  const all = [...data.cohorts,...data.articles].filter(a=>(state.site==='all'||a.site===state.site)&&includesRoute(a,state.route));
  const population=all.filter(a=>!filterMatch||matching(a).length);
@@ -206,10 +229,10 @@ export function japaneseXSeries(data, start, end, selected, comparison, grain = 
   const series = [];
   for (const term of data.japanese_x.terms) {
     if (!selected.has(term.id)) continue;
-    series.push({label:'X · ' + term.keyword, chinese:false, term:term.id,
+    series.push({label:'X · ' + seriesLabel(term), chinese:false, term:term.id,
       values:dates.map(day => x.get(day + ':' + term.id) ?? null)});
     if (comparison !== 'x' && term.chinese_term_id !== null) {
-      const phrase = data.terms.find(t => t.id === term.chinese_term_id).phrase;
+      const phrase = seriesLabel(data.terms.find(t => t.id === term.chinese_term_id));
       series.push({label:'中国メディア · ' + phrase, chinese:true, term:term.id,
         values:dates.map(day => chinese.get(day + ':' + term.chinese_term_id) ?? (observed.has(day) ? 0 : null))});
     }

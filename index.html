@@ -193,11 +193,13 @@
 <label>スケール<select id="x-scale"><option value="linear">線形</option><option value="log">対数（log₁₀（1＋値））</option></select></label>
 <label>表示値<select id="x-comparison"><option value="x">日本語X件数</option><option value="raw">中国メディアと比較（実数）</option><option value="normalized">中国メディアと比較（最大値＝100）</option></select></label>
 </div>
-<details><summary>監視語を選択</summary>
-<div class="x-selection">
-<button type="button" id="x-select-all">全選択</button>
-<button type="button" id="x-select-none">全解除</button>
-</div><fieldset id="x-terms" class="x-term-grid"><legend>複数選択できます</legend></fieldset></details>
+<section class="monitor-selection" aria-labelledby="x-selection-heading">
+<h3 id="x-selection-heading">監視テーマ</h3>
+<output id="x-selection-count" aria-live="polite"></output>
+<details id="x-selection-list"><summary>テーマ・系列を選ぶ</summary>
+<div class="selection-actions"><button type="button" id="x-select-all">すべて選択</button>
+<button type="button" id="x-select-none">選択解除</button></div>
+<div id="x-terms" class="selection-grid"></div></details></section>
 <p id="x-status" role="status"></p>
 <p id="x-comparison-note" class="note"></p>
 <div id="x-chart"></div>
@@ -222,11 +224,13 @@
 <label>スケール<select id="ru-scale"><option value="linear">線形</option><option value="log">対数（log₁₀（1＋値））</option></select></label>
 <label>表示値<select id="ru-comparison"><option value="x">投稿件数</option><option value="normalized">正規化（最大値＝100）</option></select></label>
 </div>
-<details><summary>監視語を選択</summary>
-<div class="ru-selection">
-<button type="button" id="ru-select-all">全選択</button>
-<button type="button" id="ru-select-none">全解除</button>
-</div><fieldset id="ru-terms" class="ru-term-grid"><legend>複数選択できます</legend></fieldset></details>
+<section class="monitor-selection" aria-labelledby="ru-selection-heading">
+<h3 id="ru-selection-heading">監視テーマ</h3>
+<output id="ru-selection-count" aria-live="polite"></output>
+<details id="ru-selection-list"><summary>テーマ・系列を選ぶ</summary>
+<div class="selection-actions"><button type="button" id="ru-select-all">すべて選択</button>
+<button type="button" id="ru-select-none">選択解除</button></div>
+<div id="ru-terms" class="selection-grid"></div></details></section>
 <p id="ru-status" role="status"></p>
 <p id="ru-comparison-note" class="note"></p>
 <div id="ru-chart"></div>
@@ -247,7 +251,7 @@
 <details id="english-search-periods" hidden><summary>M API検索期間の内訳（UTC）</summary><ul id="english-search-period-list"></ul></details>
 <div class="controls primary-controls">
 <label>媒体<select id="site"><option value="all">すべての媒体</option></select></label>
-<label>監視語句<select id="term"><option value="all">すべての語句</option></select></label>
+<label>監視系列<select id="term"><option value="all">すべての語句</option></select></label>
 <label>テーマ<select id="topic"><option value="all">すべてのテーマ</option></select></label>
 <label>発見経路<select id="route"><option value="all">統合観測</option><option value="regular">通常収集のみ</option><option value="openai">OpenAI補完で新規発見</option><option value="m_api">M API経由</option></select></label>
 </div>
@@ -262,19 +266,27 @@
 <div id="content" hidden>
 <section class="metrics" id="metrics" aria-label="選択期間の概要"></section>
 <section class="panel"><div class="section-heading"><h2>語句の出現推移</h2><label>表示スケール <select id="media-scale"><option value="linear">線形</option><option value="log">対数</option><option value="normalized">正規化（最大＝100）</option></select></label><span id="chart-label"></span></div>
+<section class="monitor-selection" aria-labelledby="media-selection-heading">
+<h3 id="media-selection-heading">監視テーマ</h3>
+<output id="media-selection-count" aria-live="polite"></output>
+<details id="media-selection-list"><summary>テーマ・系列を選ぶ</summary>
+<div class="selection-actions"><button type="button" id="media-select-all">すべて選択</button>
+<button type="button" id="clear-theme">選択解除</button></div>
+<div id="theme-groups" class="selection-grid"></div></details></section>
 <p id="media-scale-note" hidden>対数表示は log₁₀(1＋件数) を使い、0件を基線に表示します。</p>
 <div id="chart" aria-label="記事掲載日基準の語句出現回数"></div>
+<ul id="media-legend" class="media-legend" aria-label="凡例"></ul>
 <p class="note"><span id="axis-note"></span> 空白はその期間の掲載記事・一致証拠が未確認です。点にカーソルを合わせるかタップすると内訳を表示します。キーボードでは左右キーで点を移動できます。</p>
 <p class="note" id="publication-unassigned"></p>
 <details><summary>時系列データ</summary><div class="scroll" id="series-table"></div></details></section>
-<section class="panel"><div class="section-heading"><h2>監視テーマ・キーワード</h2><button id="clear-theme" type="button">語句・テーマを解除</button></div><div id="theme-groups"></div></section>
+
 <section class="panel"><h2>媒体 × テーマ</h2><p class="note">期間内の一致記事数。複数テーマに一致する記事は各列に1件ずつ表示します。— は観測未確認です。</p><div class="scroll" id="matrix"></div></section>
 <section class="panel"><div class="section-heading"><h2 id="results-heading" tabindex="-1">一致確認済み記事</h2><span id="article-count" aria-live="polite"></span></div>
 <label class="article-sort">並べ替え<select id="sort"><option value="axis">選択中の日付軸の新しい順</option><option value="published">記載公開日時の新しい順</option><option value="observed">初回観測日時の新しい順</option><option value="occurrences">出現回数の多い順</option></select></label>
 <div id="articles"></div><nav id="article-pages" aria-label="記事ページ" hidden><button id="previous" type="button">前へ</button><button id="next" type="button">次へ</button></nav></section>
 <section class="panel"><h2>監視対象媒体と収集状況</h2><p id="latest"></p><div class="scroll" id="sites"></div></section>
 <details class="limits"><summary>媒体別・月別の保存状況</summary><p class="note">媒体全体の月別集計。遡及候補の月にはURLの日付を含むため、記載公開月とは異なる場合があります。候補数は登録できた範囲で、網羅率は未確認です。</p><div class="scroll" id="monthly-coverage"></div></details>
-<details class="limits"><summary>観測の範囲と限界</summary><p class="note" id="scope"></p><ul id="limits"></ul><p>正式辞書 <code id="version"></code></p><p id="dictionary"></p></details></div></div>
+<details class="limits"><summary>観測の範囲と限界</summary><p class="note" id="scope"></p><ul id="limits"></ul><p id="dictionary-version">正式辞書 <code id="version"></code></p><p id="dictionary"></p></details></div></div>
 <footer class="site-footer">
   <p>当サイトでは、利用状況の把握と改善のため、Google Analyticsを使用してアクセス状況を計測しています。詳しくは<a href="https://policies.google.com/privacy" rel="noreferrer">Googleのプライバシーポリシー</a>をご覧ください。</p>
   <details>
