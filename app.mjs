@@ -736,7 +736,10 @@ export async function start(){try{const response=await fetch(new URL('./data.jso
 const chinese = dataset;
 const mediaStates = new Map();
 const drawX = chinese.japanese_x ? setupJapaneseX(chinese) : null;
-const drawRu = chinese.ru_x ? setupJapaneseX({...chinese,japanese_x:chinese.ru_x},'ru') : () => {
+// A cached pre-migration response must never fall back to collection keywords.
+const ruData = chinese.ru_x && {...chinese.ru_x, terms:chinese.ru_x.terms.map(({id,label}) =>
+  ({id,label:label ?? (id === 0 ? 'OR全体' : '系列 '+id),chinese_term_id:null}))};
+const drawRu = ruData ? setupJapaneseX({...chinese,japanese_x:ruData},'ru') : () => {
   $('ru-updated').textContent = '公開集計は未確認です。';
   $('ru-panel').querySelectorAll('.controls,.monitor-selection,details').forEach(node=>node.hidden=true);
 };

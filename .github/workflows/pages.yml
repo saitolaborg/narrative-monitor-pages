@@ -36,6 +36,15 @@ jobs:
           data=json.loads((dest/'data.json').read_text())
           assert data['metadata']['schema_version']==1
           assert len(data['terms'])==17
+          if 'ru_x' in data:
+              ru=data['ru_x']
+              assert set(ru)=={'source','timezone','limitations','coverage_start','unique_accounts',
+                               'updated_at','terms','daily','author_periods'}
+              labels=['OR全体','A全体・グローバル化への反対','B全体・ロシア大統領関連','C全体・国際金融・エリート関連']
+              if data.get('public_watch_words') is False:
+                  labels=['OR全体','A全体','B全体','C全体']
+              labels.extend(f'系列 {i}' for i in range(4,12))
+              assert ru['terms']==[dict(id=i,label=v,chinese_term_id=None) for i,v in enumerate(labels)]
           PY
       - uses: actions/upload-pages-artifact@v4
         with:
